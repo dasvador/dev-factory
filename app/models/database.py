@@ -75,6 +75,10 @@ _COLUMN_MIGRATIONS = [
     ("projects", "required_checks", "JSON NULL"),
     ("projects", "codex_routing", "VARCHAR(10) NULL"),
     ("tickets", "engine", "VARCHAR(10) NULL"),
+    ("tickets", "merged_sha", "VARCHAR(40) NULL"),
+    ("tickets", "merged_at", "DATETIME NULL"),
+    ("tickets", "deploy_state", "VARCHAR(20) NULL"),
+    ("projects", "deploy_workflows", "JSON NULL"),
     ("project_specs", "source_hash", "VARCHAR(64) NULL"),
     # spec v2(화면 단위) — 렌더 입력 스냅샷 + 조사 커밋 + v1/v2 구분
     ("project_specs", "source_data", "JSON NULL"),

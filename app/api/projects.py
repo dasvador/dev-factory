@@ -503,6 +503,8 @@ async def update_project(
         if cr not in ("", "off", "heavy", "all"):
             raise HTTPException(status_code=400, detail="codex_routing must be off, heavy, all or empty")
         project.codex_routing = cr or None
+    if project_data.deploy_workflows is not None:
+        project.deploy_workflows = [w.strip() for w in project_data.deploy_workflows if w.strip()] or None
     if project_data.required_checks is not None:
         project.required_checks = [c.strip() for c in project_data.required_checks if c.strip()] or None
     if project_data.branch_flow is not None:

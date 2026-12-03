@@ -557,11 +557,18 @@ def _branch_root(branch) -> int | None:
 # pr_state (app/services/ticket_pr_watch.py) → what the requester is told. `checks_failed` is not
 # here: the fix ticket it creates is announced when it appears. Terminal states end the tracking.
 PR_STATE_TEXT = {
-    "merged": ("🔀", "PR 이 머지됐습니다", True),
+    "merged": ("🔀", "PR 이 머지됐습니다", False),   # then the deploy (DEPLOY_STATE_TEXT)
     "closed": ("🚫", "PR 이 머지되지 않고 닫혔습니다", True),
     "conflict": ("⚠️", "PR 이 기본 브랜치와 충돌합니다 — 사람이 풀어야 합니다", True),
     "needs_human": ("⚠️", "검사 실패를 자동 수정으로 풀지 못했습니다 — 사람이 확인해야 합니다", True),
     "no_checks": ("⚠️", "PR 에 검사가 하나도 돌지 않습니다 — 머지 여부를 사람이 정해야 합니다", True),
+}
+
+
+DEPLOY_STATE_TEXT = {
+    "succeeded": ("🚀", "배포가 끝났습니다"),
+    "failed": ("❌", "배포가 실패했습니다 — 수정 티켓을 만들었습니다"),
+    "not_run": ("ℹ️", "이 변경으로는 배포가 돌지 않았습니다(배포 대상 경로 변경 없음)"),
 }
 
 
@@ -574,17 +581,31 @@ def _check_prs(factory: Factory, prs: dict, post) -> None:
             log.warning("티켓 #%s PR 상태 조회 실패(다음 주기에): %s", tid, e)
             continue
         state_now = t.get("pr_state")
-        if state_now == d.get("last"):
+        if state_now != d.get("last"):
+            d["last"] = state_now
+            if state_now in PR_STATE_TEXT:
+                icon, msg, final = PR_STATE_TEXT[state_now]
+                pr = t.get("commit_url") or ""
+                text = f"{icon} 티켓 {_ticket_link(factory, t)}: {msg}" + (f"\n{pr}" if pr.startswith("http") else "")
+                for ch, ts in d.get("targets", []):
+                    post(ch, text, ts)
+                if final:
+                    prs.pop(tid)
+                    continue
+        if state_now != "merged":
             continue
-        d["last"] = state_now
-        if state_now not in PR_STATE_TEXT:
+        deploy = t.get("deploy_state")
+        if deploy in (None, "none"):            # no deploy tracked for this project — done
+            if deploy == "none":
+                prs.pop(tid)
             continue
-        icon, msg, final = PR_STATE_TEXT[state_now]
-        pr = t.get("commit_url") or ""
-        text = f"{icon} 티켓 {_ticket_link(factory, t)}: {msg}" + (f"\n{pr}" if pr.startswith("http") else "")
-        for ch, ts in d.get("targets", []):
-            post(ch, text, ts)
-        if final:
+        if deploy == d.get("deploy"):
+            continue
+        d["deploy"] = deploy
+        if deploy in DEPLOY_STATE_TEXT:
+            icon, msg = DEPLOY_STATE_TEXT[deploy]
+            for ch, ts in d.get("targets", []):
+                post(ch, f"{icon} 티켓 {_ticket_link(factory, t)}: {msg}", ts)
             prs.pop(tid)
 
 

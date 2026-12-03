@@ -69,6 +69,7 @@ class TicketResponse(BaseModel):
     work_branch: Optional[str] = None  # branch flow: this ticket's ticket/{id} branch
     pr_state: Optional[str] = None     # branch flow: open / checks_failed / merged / closed / conflict / needs_human / no_checks
     engine: Optional[str] = None       # claude / codex when chosen explicitly
+    deploy_state: Optional[str] = None # branch flow: deploy after the merge (none / waiting / running / succeeded / failed / not_run)
     created_time: datetime
     updated_time: datetime
 
@@ -114,6 +115,7 @@ class ProjectUpdate(BaseModel):
     merge_policy: Optional[str] = None    # "factory" = 검사 초록이면 팩토리가 머지; "" 이면 비움(= 사람)
     required_checks: Optional[List[str]] = None   # 머지 관문 검사 이름; [] 이면 비움(= 보고된 전부)
     codex_routing: Optional[str] = None   # off / heavy / all; "" 이면 비움(= heavy)
+    deploy_workflows: Optional[List[str]] = None   # 머지 뒤 추적할 배포 워크플로 파일; [] 이면 비움(추적 안 함)
 
 
 class ProjectResponse(BaseModel):
@@ -141,6 +143,7 @@ class ProjectResponse(BaseModel):
     merge_policy: Optional[str] = None
     required_checks: Optional[List[str]] = None
     codex_routing: Optional[str] = None
+    deploy_workflows: Optional[List[str]] = None
     created_time: datetime
     updated_time: datetime
 
