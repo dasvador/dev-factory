@@ -116,6 +116,7 @@ class ProjectUpdate(BaseModel):
     required_checks: Optional[List[str]] = None   # 머지 관문 검사 이름; [] 이면 비움(= 보고된 전부)
     codex_routing: Optional[str] = None   # off / heavy / all; "" 이면 비움(= heavy)
     deploy_workflows: Optional[List[str]] = None   # 머지 뒤 추적할 배포 워크플로 파일; [] 이면 비움(추적 안 함)
+    prod_workflow: Optional[str] = None   # prod 승격 워크플로 파일; "" 이면 비움
 
 
 class ProjectResponse(BaseModel):
@@ -144,6 +145,7 @@ class ProjectResponse(BaseModel):
     required_checks: Optional[List[str]] = None
     codex_routing: Optional[str] = None
     deploy_workflows: Optional[List[str]] = None
+    prod_workflow: Optional[str] = None
     created_time: datetime
     updated_time: datetime
 

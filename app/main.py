@@ -350,6 +350,8 @@ if not os.path.exists(builds_dir):
 
 # API Routers
 app.include_router(projects_router)
+from app.api.board import router as board_router
+app.include_router(board_router)
 app.include_router(tickets_router)
 app.include_router(admin_router)
 app.include_router(integrations_router)
@@ -381,6 +383,12 @@ async def dashboard(request: Request):
     response = templates.TemplateResponse("dashboard.html", {"request": request})
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     return response
+
+
+@app.get("/board")
+async def board_page(request: Request):
+    # kanban: 접수 → 개발 → 검토 → staging → prod (docs/architecture/branch-flow.md step 6)
+    return templates.TemplateResponse("board.html", {"request": request, "active_page": "board"})
 
 
 @app.get("/tickets")

@@ -74,6 +74,8 @@ class Project(Base):
     codex_routing = Column(String(10), nullable=True)
     # 5단계: 머지 뒤 결과를 지켜볼 배포 워크플로 파일 이름(예: ["deploy.yml"]). 비면 배포 추적 안 함
     deploy_workflows = Column(JSON, nullable=True)
+    # 6단계: prod 승격 때 workflow_dispatch 로 돌릴 운영 배포 워크플로(예: "release.yml"). 비면 승격 없음
+    prod_workflow = Column(String(255), nullable=True)
     created_time = Column(DateTime, default=get_kst_now)
     updated_time = Column(DateTime, default=get_kst_now, onupdate=get_kst_now)
 

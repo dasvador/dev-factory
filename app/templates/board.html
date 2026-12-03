@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}보드 - Dev Factory{% endblock %}
+
+{% block content %}
+<style>
+  .board { display: grid; grid-template-columns: repeat(6, minmax(200px, 1fr)); gap: 12px; overflow-x: auto; }
+  .board-col { background: #f6f7f9; border-radius: 8px; padding: 10px; min-height: 300px; }
+  .board-col h6 { display: flex; justify-content: space-between; margin-bottom: 10px; }
+  .card-item { background: #fff; border: 1px solid #e3e6ea; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; font-size: .88rem; }
+  .card-item .meta { color: #6b7280; font-size: .78rem; margin-top: 4px; }
+  .col-problem { background: #fff4f2; }
+</style>
+
+<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+  <h2 class="mb-0"><i class="bi bi-kanban me-2"></i>보드</h2>
+  <select class="form-select form-select-sm w-auto ms-2" id="board-project"></select>
+  <button class="btn btn-sm btn-outline-secondary" onclick="loadBoard()">새로고침</button>
+  <button class="btn btn-sm btn-danger ms-auto" id="promote-btn" onclick="promote()" disabled>prod 승격</button>
+</div>
+<div class="text-muted small mb-2">
+  접수 → 개발 → 검토(PR·저장소 검사) → staging(머지·배포) → prod(승격). prod 승격은 사람이 누를 때만 돈다.
+</div>
+<div id="promotions" class="small mb-3"></div>
+<div class="board" id="board"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let current = null;
+
+async function initBoard() {
+  const sel = document.getElementById('board-project');
+  const projects = await (await fetch('/api/projects/')).json();
+  const list = Array.isArray(projects) ? projects : (projects.items || []);
+  sel.innerHTML = list.filter(p => p.is_active).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  const pre = (typeof getSelectedProjectId === 'function') ? getSelectedProjectId() : null;
+  if (pre && list.some(p => String(p.id) === String(pre))) sel.value = pre;
+  sel.onchange = loadBoard;
+  await loadBoard();
+  setInterval(loadBoard, 30000);
+}
+
+async function loadBoard() {
+  const pid = document.getElementById('board-project').value;
+  if (!pid) return;
+  const r = await fetch(`/api/board/${pid}`);
+  if (!r.ok) { document.getElementById('board').textContent = '보드를 불러오지 못했습니다'; return; }
+  current = await r.json();
+  document.getElementById('promote-btn').disabled = !current.project.prod_workflow;
+  document.getElementById('promote-btn').title = current.project.prod_workflow
+      ? `${current.project.prod_workflow} 실행` : '프로젝트에 prod_workflow 가 없습니다';
+  document.getElementById('board').innerHTML = current.columns.map(col => `
+    <div class="board-col ${col.name === '확인 필요' ? 'col-problem' : ''}">
+      <h6><span>${esc(col.name)}</span><span class="badge bg-secondary">${col.cards.length}</span></h6>
+      ${col.cards.map(c => `
+        <div class="card-item">
+          <a href="/tickets?detail=${c.id}">#${c.id}</a> ${esc(c.title)}
+          <div class="meta">
+            ${c.pr_url ? `<a href="${esc(c.pr_url)}" target="_blank">PR</a>` : ''}
+            ${c.pr_state ? ` · PR ${esc(c.pr_state)}` : ''}
+            ${c.deploy_state && c.deploy_state !== 'none' ? ` · 배포 ${esc(c.deploy_state)}` : ''}
+            ${c.engine ? ` · ${esc(c.engine)}` : ''}
+            ${c.fix_tickets.length ? ` · 수정 ${c.fix_tickets.length}건` : ''}
+          </div>
+          ${c.failure_reason ? `<div class="meta text-danger">${esc(c.failure_reason)}</div>` : ''}
+        </div>`).join('')}
+    </div>`).join('');
+  document.getElementById('promotions').innerHTML = current.promotions.length
+    ? '최근 승격: ' + current.promotions.slice(0, 3).map(p =>
+        `${esc((p.created_at || '').slice(0, 16))} ${esc(p.state)}${p.run_url ? ` (<a href="${esc(p.run_url)}" target="_blank">실행</a>)` : ''}`).join(' · ')
+    : '';
+}
+
+async function promote() {
+  if (!current || !confirm(`${current.project.name} 을(를) prod 로 승격합니다 (${current.project.prod_workflow}). 진행할까요?`)) return;
+  const r = await fetch(`/api/board/${current.project.id}/promote`, {method: 'POST'});
+  const body = await r.json();
+  alert(r.ok ? `승격을 시작했습니다 (${String(body.head_sha).slice(0, 8)})` : `실패: ${body.detail}`);
+  loadBoard();
+}
+
+initBoard();
+</script>
+{% endblock %}
