@@ -79,6 +79,7 @@ _COLUMN_MIGRATIONS = [
     ("tickets", "merged_at", "DATETIME NULL"),
     ("tickets", "deploy_state", "VARCHAR(20) NULL"),
     ("projects", "deploy_workflows", "JSON NULL"),
+    ("projects", "prod_workflow", "VARCHAR(255) NULL"),
     ("project_specs", "source_hash", "VARCHAR(64) NULL"),
     # spec v2(화면 단위) — 렌더 입력 스냅샷 + 조사 커밋 + v1/v2 구분
     ("project_specs", "source_data", "JSON NULL"),

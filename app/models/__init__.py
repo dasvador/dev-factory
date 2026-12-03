@@ -35,6 +35,7 @@ from .platform_secret import PlatformSecret
 from .lesson import Lesson, LessonEvidence, LessonPairJudgment
 from .ticket_run_event import TicketRunEvent
 from .strategy_result import StrategyResult
+from .promotion import Promotion
 
 __all__ = [
     "LlmCall", "LlmGatewayState", "WorkerInstance", "AutoscaleEvent", "LocalDeployment", "PlatformSecret", "Lesson", "LessonEvidence", "LessonPairJudgment", "TicketRunEvent", "StrategyResult",

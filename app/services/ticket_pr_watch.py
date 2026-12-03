@@ -279,6 +279,8 @@ async def _run_once() -> None:
             await db.commit()
         await db.commit()
         await _track_deploys(db)
+        from app.services.board import track_promotions
+        await track_promotions(db)
 
 
 # ---------------------------------------------------------------------------
