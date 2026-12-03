@@ -1,0 +1,49 @@
+{
+  "Comment": "Resend sending domain mail.minnanocare.jp (DKIM/SPF/MX/DMARC)",
+  "Changes": [
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "resend._domainkey.mail.minnanocare.jp.",
+        "Type": "TXT",
+        "TTL": 300,
+        "ResourceRecords": [
+          { "Value": "\"p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC+qaX6NPUVpFyxOpYl++s2MpbbNJCDqi+CfBO/ncGPq5Id7dojEUiH2OGv00XDSbwYqWnv1KTay6/7hlu7DTnFN7kmJgmWpqLvUGI6KJfSQMFgBgQgs90YLcamcEumjibnRRiDtBdiIYGko73lxMWEqdzVtNbvytFeRWBFYLDdrwIDAQAB\"" }
+        ]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "send.mail.minnanocare.jp.",
+        "Type": "MX",
+        "TTL": 300,
+        "ResourceRecords": [
+          { "Value": "10 feedback-smtp.ap-northeast-1.amazonses.com" }
+        ]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "send.mail.minnanocare.jp.",
+        "Type": "TXT",
+        "TTL": 300,
+        "ResourceRecords": [
+          { "Value": "\"v=spf1 include:amazonses.com ~all\"" }
+        ]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "_dmarc.mail.minnanocare.jp.",
+        "Type": "TXT",
+        "TTL": 300,
+        "ResourceRecords": [
+          { "Value": "\"v=DMARC1; p=none;\"" }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+0 verbose cli /Users/user/.nvm/versions/node/v20.20.0/bin/node /Users/user/.nvm/versions/node/v20.20.0/bin/npm
+1 info using npm@10.8.2
+2 info using node@v20.20.0
+3 silly config load:file:/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/npmrc
+4 silly config load:file:/path/to/dev-factory/.claude/worktrees/stack-ci/.npmrc
+5 silly config load:file:/path/to/dev-factory/.claude/worktrees/stack-ci/.h/.npmrc
+6 silly config load:file:/Users/user/.nvm/versions/node/v20.20.0/etc/npmrc
+7 verbose title npm start
+8 verbose argv "start"
+9 verbose logfile logs-max:10 dir:/path/to/dev-factory/.claude/worktrees/stack-ci/.h/.npm/_logs/2026-10-08T13_36_07_086Z-
+10 verbose logfile /path/to/dev-factory/.claude/worktrees/stack-ci/.h/.npm/_logs/2026-10-08T13_36_07_086Z-debug-0.log
+11 silly logfile done cleaning log files
+12 verbose stack Error: Could not read package.json: Error: ENOENT: no such file or directory, open '/path/to/dev-factory/.claude/worktrees/stack-ci/package.json'
+12 verbose stack     at async open (node:internal/fs/promises:634:25)
+12 verbose stack     at async readFile (node:internal/fs/promises:1236:14)
+12 verbose stack     at async read (/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/node_modules/@npmcli/package-json/lib/read-package.js:9:18)
+12 verbose stack     at async PackageJson.load (/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/node_modules/@npmcli/package-json/lib/index.js:130:31)
+12 verbose stack     at async PackageJson.normalize (/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/node_modules/@npmcli/package-json/lib/index.js:116:5)
+12 verbose stack     at async #run (/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/lib/commands/run-script.js:85:13)
+12 verbose stack     at async RunScript.exec (/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/lib/commands/run-script.js:39:7)
+12 verbose stack     at async Npm.exec (/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/lib/npm.js:207:9)
+12 verbose stack     at async module.exports (/Users/user/.nvm/versions/node/v20.20.0/lib/node_modules/npm/lib/cli/entry.js:74:5)
+13 error code ENOENT
+14 error syscall open
+15 error path /path/to/dev-factory/.claude/worktrees/stack-ci/package.json
+16 error errno -2
+17 error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/path/to/dev-factory/.claude/worktrees/stack-ci/package.json'
+18 error enoent This is related to npm not being able to find a file.
+18 error enoent
+19 verbose cwd /path/to/dev-factory/.claude/worktrees/stack-ci
+20 verbose os Darwin 24.6.0
+21 verbose node v20.20.0
+22 verbose npm  v10.8.2
+23 verbose exit -2
+24 verbose code -2
+25 error A complete log of this run can be found in: /path/to/dev-factory/.claude/worktrees/stack-ci/.h/.npm/_logs/2026-10-08T13_36_07_086Z-debug-0.log

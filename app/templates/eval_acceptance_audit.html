@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}판정 검수 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<style>
+  #au-wrap { height: calc(100vh - 210px); }
+  #au-left, #au-right { height: 100%; overflow-y: auto; }
+  #au-left { border-right: 1px solid #dee2e6; }
+  .au-request { white-space: pre-wrap; font-size: .85rem; max-height: 22vh; overflow-y: auto; background: #f8f9fa; border-radius: 6px; padding: 8px 10px; }
+  .au-crit { font-size: 1rem; font-weight: 600; }
+  .au-evidence { background: #fff8e1; border-left: 3px solid #ffb300; padding: 6px 10px; font-size: .9rem; white-space: pre-wrap; }
+  .au-answers .btn { min-width: 110px; }
+  .au-judge-tag { font-size: .7rem; }
+  .ae-file { border: 1px solid #dee2e6; border-radius: 6px; margin-bottom: 12px; }
+  .ae-file-head { background: #f1f3f5; padding: 6px 10px; font-family: monospace; font-size: .85rem; cursor: pointer; border-bottom: 1px solid #dee2e6; }
+  .ae-diff { width: 100%; border-collapse: collapse; font-family: SFMono-Regular, Menlo, monospace; font-size: .78rem; }
+  .ae-diff td { padding: 0 6px; vertical-align: top; white-space: pre-wrap; word-break: break-all; }
+  .ae-diff td.ln { width: 1%; min-width: 42px; text-align: right; color: #adb5bd; user-select: none; white-space: nowrap; }
+  .ae-diff tr.add td.code { background: #e6ffec; } .ae-diff tr.add td.ln { background: #ccffd8; }
+  .ae-diff tr.del td.code { background: #ffebe9; } .ae-diff tr.del td.ln { background: #ffd7d5; }
+  .ae-diff tr.hunk td { background: #ddf4ff; color: #57606a; }
+  .ae-diff mark { background: #ffe066; padding: 0; }
+  .au-hit { font-family: monospace; font-size: .78rem; white-space: pre-wrap; word-break: break-all; }
+  .ae-kbd { font-size: .75rem; color: #6c757d; } .ae-kbd kbd { font-size: .7rem; }
+</style>
+
+<div class="d-flex align-items-center flex-wrap gap-3 mb-1">
+  <h4 class="mb-0"><i class="bi bi-clipboard-check me-2"></i>판정 검수</h4>
+  <span id="au-progress" class="small"></span>
+  <label class="small ms-2"><input type="checkbox" id="au-todo"> 미완료만</label>
+  <a href="/eval/acceptance" class="small ms-auto">블라인드 라벨 →</a>
+</div>
+<div class="small text-muted mb-1" id="au-sample"></div>
+<div class="small mb-2" id="au-metrics"></div>
+<div class="d-flex align-items-center gap-2 mb-2 small">
+  <button class="btn btn-sm btn-outline-secondary" id="au-prev" title="이전 (k)">&larr;</button>
+  <span id="au-pos" class="fw-semibold"></span>
+  <button class="btn btn-sm btn-outline-secondary" id="au-next" title="다음 (j)">&rarr;</button>
+  <span id="au-saved" class="text-success ms-2"></span>
+  <span class="ae-kbd ms-auto">정답을 고르세요 — 판정과 같으면 「맞음」 ·
+    <kbd>1</kbd> 충족 <kbd>2</kbd> 미충족 <kbd>3</kbd> 판단 불가 <kbd>4</kbd> 모르겠음 · <kbd>j</kbd>/<kbd>k</kbd> 다음/이전 — 누르는 즉시 저장</span>
+</div>
+
+<div class="row g-0" id="au-wrap">
+  <div class="col-md-5 pe-3" id="au-left">
+    <div id="au-empty" class="text-muted d-none"></div>
+    <div id="au-item" class="d-none">
+      <div class="small text-muted mb-1" id="au-meta"></div>
+      <details class="mb-2"><summary class="small fw-semibold">요청</summary><div class="au-request mt-1" id="au-request"></div></details>
+      <div class="small text-muted">기준</div>
+      <div class="au-crit mb-2" id="au-crit"></div>
+      <div class="small text-muted">판정</div>
+      <div class="mb-2" id="au-status"></div>
+      <div class="small text-muted">근거</div>
+      <div class="au-evidence mb-3" id="au-evidence"></div>
+      <div class="small text-muted mb-1">정답은?</div>
+      <div class="au-answers d-flex flex-wrap gap-2 mb-2" id="au-answers"></div>
+      <textarea class="form-control form-control-sm" id="au-note" rows="2" placeholder="메모 (선택)"></textarea>
+    </div>
+  </div>
+  <div class="col-md-7 ps-3" id="au-right">
+    <div id="au-files" class="small mb-2"></div>
+    <div id="au-evdiff"></div>
+    <details class="mt-3" id="au-full"><summary class="small">전체 diff 보기</summary><div id="au-fulldiff" class="mt-2"></div></details>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/eval_diff.js"></script>
+<script>
+(() => {
+  const {esc, parseDiff, renderFile, bindFolds, termsOf, termRegex} = window.EvalDiff;
+  const LABEL = {met: '충족', not_met: '미충족', unclear: '판단 불가', unknown: '모르겠음'};
+  const COLOR = {met: 'success', not_met: 'danger', unclear: 'secondary'};
+  const KEYS = {Digit1: 'met', Digit2: 'not_met', Digit3: 'unclear', Digit4: 'unknown',
+                Numpad1: 'met', Numpad2: 'not_met', Numpad3: 'unclear', Numpad4: 'unknown'};
+  const $ = id => document.getElementById(id);
+  const ls = {
+    get(k, d) { try { const v = localStorage.getItem('audit.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('audit.' + k, JSON.stringify(v)); } catch (e) {} },
+  };
+  let list = [], pos = 0, cur = null, busy = false, opening = 0, advance = null;
+
+  async function api(url, opts) {
+    const r = await fetch(url, opts);
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || r.status); }
+    return r.json();
+  }
+
+  const pct = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
+  function showHead(d) {
+    $('au-progress').innerHTML = `검수 <b>${d.done}</b> / ${d.total}`;
+    $('au-sample').textContent = `대상 규칙: 미충족 판정 전부 · 충족 판정 케이스마다 1개 · 판단 불가 20% · B 에서 충족이 유지된 것 전부 — ` +
+      Object.entries(d.sample).map(([k, v]) => `${k} ${v}`).join(' · ') +
+      (d.held_for_blind ? ` · 블라인드 라벨 대기로 보류 ${d.held_for_blind}` : '') +
+      ` · 판정된 케이스 ${d.judged_cases} · 프롬프트 ${d.prompt_version} · ${d.model}`;
+    const m = d.metrics;
+    $('au-metrics').innerHTML =
+      `미충족 정밀도 <b>${pct(m.not_met.precision)}</b> (n=${m.not_met.n}) · 충족 표본 정밀도 <b>${pct(m.met_sample.precision)}</b> (n=${m.met_sample.n}) · ` +
+      `B 에서 유지된 충족의 정밀도 <b>${pct(m.met_kept_after_ablation.precision)}</b> (n=${m.met_kept_after_ablation.n}) · ` +
+      `판단 불가 중 판단 가능 <b>${pct(m.unclear_decidable.share)}</b> (n=${m.unclear_decidable.n}) · ` +
+      `근거 파일이 diff 에 있음 <b>${pct(m.evidence_file_match.share)}</b> (n=${m.evidence_file_match.n}) · 모르겠음 ${m.unknown}`;
+  }
+
+  async function loadList() {
+    const d = await api(`/api/eval/acceptance/audit/targets?todo=${$('au-todo').checked}`);
+    showHead(d);
+    list = d.targets;
+    const last = ls.get('last', null);
+    const i = list.findIndex(t => `${t.case_id}|${t.index}` === last);
+    pos = i >= 0 ? i : Math.min(ls.get('pos', 0), Math.max(0, list.length - 1));
+    await openItem();
+  }
+
+  async function openItem() {
+    $('au-empty').classList.toggle('d-none', list.length > 0);
+    $('au-item').classList.toggle('d-none', list.length === 0);
+    $('au-pos').textContent = list.length ? `${pos + 1} / ${list.length}` : '0 / 0';
+    if (!list.length) {
+      $('au-empty').textContent = '검수할 판정이 없습니다 — `acceptance_eval.py run --judge-only` 로 판정을 먼저 돌리세요.';
+      $('au-evdiff').innerHTML = $('au-files').innerHTML = $('au-fulldiff').innerHTML = '';
+      return;
+    }
+    const t = list[pos], ticket = ++opening;
+    ls.set('last', `${t.case_id}|${t.index}`); ls.set('pos', pos);
+    const got = await api(`/api/eval/acceptance/audit/item?id=${encodeURIComponent(t.case_id)}&i=${t.index}`);
+    if (ticket !== opening) return;            // a later j/k already asked for another item
+    cur = got;
+    $('au-meta').textContent = `${t.why} · 티켓 #${cur.ticket_id} · p${cur.project} · 기준 ${cur.index + 1}`;
+    $('au-request').textContent = cur.request_text || '';
+    $('au-crit').textContent = cur.criterion;
+    $('au-status').innerHTML = `<span class="badge bg-${COLOR[cur.status]} fs-6">${LABEL[cur.status]}</span>`;
+    $('au-evidence').textContent = cur.evidence || '(근거 없음)';
+    $('au-note').value = cur.note || '';
+    renderAnswers();
+    renderDiffs();
+    $('au-left').scrollTop = 0;
+  }
+
+  function renderAnswers() {
+    $('au-answers').innerHTML = ['met', 'not_met', 'unclear', 'unknown'].map((a, k) => {
+      const on = cur.answer === a;
+      const cls = on ? (a === 'unknown' ? 'btn-dark' : a === cur.status ? 'btn-success' : 'btn-danger') : 'btn-outline-secondary';
+      const tag = a === cur.status ? ' <span class="au-judge-tag">(판정 · 맞음)</span>' : '';
+      return `<button type="button" class="btn btn-sm ${cls}" data-a="${a}">${k + 1}. ${LABEL[a]}${tag}</button>`;
+    }).join('');
+    $('au-answers').querySelectorAll('button').forEach(b => b.onclick = () => answer(b.dataset.a));
+  }
+
+  // The evidence's files only; none named (a not_met's evidence is often what is missing) →
+  // the changed files and the lines holding the criterion's words. The whole diff stays folded.
+  function renderDiffs() {
+    const files = parseDiff(cur.diff);
+    const re = termRegex(termsOf(cur.criterion));
+    $('au-files').innerHTML = `<b>변경 파일 ${cur.files.length}</b>${cur.truncated ? ' <span class="badge bg-warning text-dark">diff 가 잘렸습니다</span>' : ''}: ` +
+      cur.files.map(f => `<code class="${cur.evidence_files.includes(f) ? 'text-primary fw-bold' : 'text-muted'}">${esc(f)}</code>`).join(' ');
+    if (cur.evidence_files.length) {
+      const ev = parseDiff(cur.evidence_diff);
+      $('au-evdiff').innerHTML = `<div class="small fw-semibold mb-1">근거가 가리킨 파일</div>` + ev.map((f, i) => renderFile(f, i, 'ev', re)).join('');
+    } else {
+      const hits = [];
+      if (re) files.forEach(f => f.hunks.flat().forEach(l => { re.lastIndex = 0; if (l.t !== 'hunk' && re.test(l.s)) hits.push({f: f.name, l}); }));
+      $('au-evdiff').innerHTML = `<div class="alert alert-light border small py-2 mb-2">근거에 파일 없음 — 기준의 단어(${esc(termsOf(cur.criterion).join(', ') || '없음')})로 diff 를 찾은 줄:</div>` +
+        (hits.length ? hits.slice(0, 200).map(h => {
+          re.lastIndex = 0;
+          let html = '', last = 0; const s = h.l.s;
+          s.replace(re, (m, off) => { html += esc(s.slice(last, off)) + '<mark>' + esc(m) + '</mark>'; last = off + m.length; return m; });
+          const sign = h.l.t === 'add' ? '+' : h.l.t === 'del' ? '-' : ' ';
+          return `<div class="au-hit"><span class="text-muted">${esc(h.f)}:${h.l.n ?? h.l.o ?? ''}</span> ${sign}${html + esc(s.slice(last))}</div>`;
+        }).join('') : '<div class="text-muted small">찾은 줄 없음</div>');
+    }
+    $('au-full').open = false;
+    $('au-fulldiff').innerHTML = files.map((f, i) => renderFile(f, i, 'full', re)).join('') || '<div class="text-muted">diff 없음</div>';
+    bindFolds($('au-right'));
+    $('au-right').scrollTop = 0;
+  }
+
+  async function post(body) {
+    const id = cur.case_id, i = cur.index;
+    const t = list.find(x => x.case_id === id && x.index === i);     // the row of the item answered, not of pos
+    const d = await api(`/api/eval/acceptance/audit/item?id=${encodeURIComponent(id)}&i=${i}`,
+      {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    $('au-saved').textContent = '저장됨 ' + new Date().toLocaleTimeString();
+    if (!cur || cur.case_id !== id || cur.index !== i) return false;      // the answer came back for another item
+    cur.answer = d.answer; cur.note = d.note;
+    if (t) t.answered = !!d.answer;
+    return true;
+  }
+
+  async function answer(a) {
+    if (!cur || busy) return;
+    busy = true;
+    let same;
+    try { same = await post({answer: cur.answer === a ? null : a}); }   // the same answer again clears it
+    catch (e) { alert('저장하지 못했습니다: ' + e.message); return; }
+    finally { busy = false; }
+    if (!same) return;
+    renderAnswers();
+    refreshHead();
+    clearTimeout(advance);                     // one pending advance at most (a second answer must not skip one)
+    if (cur.answer) advance = setTimeout(() => move(1), 150);
+  }
+
+  async function refreshHead() {
+    try { showHead(await api('/api/eval/acceptance/audit/targets?todo=false')); } catch (e) {}
+  }
+
+  $('au-note').onchange = async () => {
+    try { await post({note: $('au-note').value}); } catch (e) { alert('메모를 저장하지 못했습니다: ' + e.message); }
+  };
+
+  function move(d) {
+    if (!list.length) return;
+    const n = Math.min(list.length - 1, Math.max(0, pos + d));
+    if (n !== pos) { pos = n; openItem(); }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.isComposing || e.target.closest('textarea, input, select') || e.metaKey || e.ctrlKey || e.altKey || !cur) return;
+    if (KEYS[e.code]) { answer(KEYS[e.code]); e.preventDefault(); }
+    else if (e.code === 'KeyJ') move(1);
+    else if (e.code === 'KeyK') move(-1);
+  });
+  $('au-prev').onclick = () => move(-1);
+  $('au-next').onclick = () => move(1);
+  $('au-todo').checked = ls.get('todo', true);
+  $('au-todo').onchange = () => { $('au-todo').blur(); ls.set('todo', $('au-todo').checked); loadList(); };
+
+  loadList().catch(e => { $('au-empty').classList.remove('d-none'); $('au-empty').textContent = '불러오지 못했습니다: ' + e.message; });
+})();
+</script>
+{% endblock %}

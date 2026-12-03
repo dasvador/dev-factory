@@ -1,0 +1,197 @@
+{
+  "version": "1.1",
+  "guides": {
+    "unit_test_writing_guide": {
+      "description": "Unit test writing comprehensive guide",
+      "conditions": {
+        "always": true
+      }
+    },
+    "ai_api_guide": {
+      "description": "AI API integration guide using OpenAI",
+      "conditions": {
+        "always": true,
+        "keywords": "(?<![a-z])ai(?![a-z])|openai|gpt|요약|summar|음성|stt|whisper|transcri|챗|chat|자동.*생성|프롬프트|prompt|임베딩|embed"
+      },
+      "keywords_note": "실측 120건 중 실제 필요 6건 · 이 키워드로 51건 선택 · 누락 0 · ⚠️ 단어경계 대신 lookaround 를 쓴 이유: 파이썬 re 는 한글도 단어문자로 보므로 단어경계 패턴으로는 \"AI연동\"·\"AI채팅\" 처럼 한글에 바로 붙은 AI 에서 경계가 생기지 않아 못 잡는다(실측 150건 중 2건). lookaround 는 said/main/Thailand 는 그대로 거른다."
+    },
+    "tech_stack_guide": {
+      "description": "Technology stack selection guidelines",
+      "conditions": {
+        "project_types": [
+          "web",
+          "mobile"
+        ],
+        "stacks": [
+          "nextjs",
+          "flutter"
+        ]
+      }
+    },
+    "flutter_dev_guide": {
+      "description": "Comprehensive Flutter development guide (platform setup, UI testing, overflow fixes)",
+      "conditions": {
+        "project_types": [
+          "mobile"
+        ]
+      }
+    },
+    "web_dev_guide": {
+      "description": "Comprehensive Next.js web development guide (responsive design, error handling)",
+      "conditions": {
+        "project_types": [
+          "web"
+        ],
+        "stacks": [
+          "nextjs"
+        ]
+      },
+      "part_selectable": true,
+      "core_part_max": 10,
+      "rule_budget": 60000
+    },
+    "social_login_guide": {
+      "description": "CANONICAL authentication standard: NextAuth.js social login (Google + LINE) AND email/password login (own /api/auth/password/* routes — NO CredentialsProvider), shared database session strategy (MySQL user_sessions + custom adapter), MySQL users + auth_tokens tables, email verification + password reset/change via provider-agnostic SMTP (Resend), /api/auth/callback/{provider}",
+      "conditions": {
+        "project_types": [
+          "web"
+        ],
+        "keywords": "로그인|login|signin|sign-in|auth|인증|세션|session|계정|account|비밀번호|password|비번|oauth|google|구글|line|라인|가입|signup|회원|nextauth|쿠키|cookie|토큰|token|권한|role|admin|어드민|관리자",
+        "stacks": [
+          "nextjs"
+        ]
+      },
+      "keywords_note": "실측 120건 중 실제 필요 8건 · 이 키워드로 96건 선택 · 누락 0"
+    },
+    "payment_integration_guide": {
+      "description": "CANONICAL payment standard: Stripe Checkout subscription, MySQL subscriptions table, webhook-synced state (requires social login)",
+      "conditions": {
+        "project_types": [
+          "web"
+        ],
+        "keywords": "결제|payment|stripe|구독|subscri|환불|refund|billing|빌링|요금|플랜|plan|checkout|invoice|해지|카드",
+        "stacks": [
+          "nextjs"
+        ]
+      },
+      "keywords_note": "실측 120건 중 실제 필요 27건 · 이 키워드로 64건 선택 · 누락 0"
+    },
+    "openai_vision_guide": {
+      "description": "CANONICAL OCR / image-based form auto-population standard: send uploaded images to OpenAI Vision (gpt-4o) via own backend route, extract structured JSON fields, defensively parse, and populate Next.js registration forms",
+      "conditions": {
+        "project_types": [
+          "web"
+        ],
+        "keywords": "이미지|image|ocr|vision|사진|photo|스캔|scan|인식|서류|문서.*분석|pdf",
+        "stacks": [
+          "nextjs"
+        ]
+      },
+      "keywords_note": "실측 120건 중 실제 필요 0건 · 이 키워드로 21건 선택 · 누락 0"
+    },
+    "batch_jobs_guide": {
+      "description": "CANONICAL batch/scheduled-jobs standard: POST /api/cron/{job} (bearer timing-safe + bounded batch + dry_run + counts) and GET /api/cron/_manifest for factory discovery. Recipes: data-purge (60d grace then hard-delete in dependency order, purge_after marker), log-retention, billing-reconcile, email batch",
+      "conditions": {
+        "project_types": [
+          "web"
+        ],
+        "keywords": "배치|batch|cron|스케줄|schedul|정기|purge|보관|retention|일괄|주기|매일|자동.*실행",
+        "stacks": [
+          "nextjs"
+        ]
+      },
+      "keywords_note": "실측 120건 중 실제 필요 0건 · 이 키워드로 34건 선택 · 누락 0"
+    },
+    "api_dev_guide": {
+      "description": "API development rules and best practices",
+      "conditions": {
+        "project_types": [
+          "api"
+        ],
+        "stacks": [
+          "api"
+        ]
+      },
+      "stacks_note": "api = 스택 미지정(기존 저장소 등록) — Python 중심 내용이라 TypeScript 스택(ts_api)에는 ts_api_guide 가 대신 실린다"
+    },
+    "ts_api_guide": {
+      "description": "TypeScript API (Fastify) rules — api/ of the SPA + API and API-only templates (dasvador/project-default-ts)",
+      "conditions": {
+        "project_types": [
+          "web",
+          "api"
+        ],
+        "stacks": [
+          "ts_spa_api",
+          "ts_api"
+        ]
+      }
+    },
+    "spa_guide": {
+      "description": "Vite + React SPA rules — web/ of the SPA + API template",
+      "conditions": {
+        "project_types": [
+          "web"
+        ],
+        "stacks": [
+          "ts_spa_api"
+        ]
+      }
+    },
+    "py_api_guide": {
+      "description": "Python API (FastAPI) rules — API-only projects from dasvador/project-default-py",
+      "conditions": {
+        "project_types": [
+          "api"
+        ],
+        "stacks": [
+          "py_api"
+        ]
+      }
+    },
+    "evolution_guide": {
+      "description": "Self-evolution safety rules for Factory modification",
+      "conditions": {
+        "evolution_only": true
+      }
+    },
+    "strategy_tdd_warrior": {
+      "description": "TDD-first approach: write tests before implementation",
+      "conditions": {
+        "strategy": "tdd_warrior"
+      }
+    },
+    "strategy_detective": {
+      "description": "Root cause analysis: investigate before fixing",
+      "conditions": {
+        "strategy": "detective"
+      }
+    },
+    "strategy_architect": {
+      "description": "Design-first approach for new features",
+      "conditions": {
+        "strategy": "architect"
+      }
+    },
+    "strategy_minimalist": {
+      "description": "Minimal change approach for hotfixes",
+      "conditions": {
+        "strategy": "minimalist"
+      }
+    },
+    "campaign_mail_guide": {
+      "description": "CANONICAL campaign/bulk mail standard: Resend Broadcasts over REST (NOT SMTP), platform env contract RESEND_API_KEY + CRM_MAIL_FROM, separate quota from transactional mail",
+      "conditions": {
+        "project_types": [
+          "web"
+        ],
+        "keywords": "캠페인|campaign|broadcast|브로드캐스트|일괄 발송|대량 발송|수신거부|unsubscribe|구독자|연락처|contact list|crm|resend|메일 발송|mail 발송|안내메일|뉴스레터|newsletter",
+        "stacks": [
+          "nextjs"
+        ]
+      },
+      "keywords_note": "메일 어휘로 잡는다. ⚠️ `메일`·`mail` 단독은 넣지 않는다 — 인증메일 티켓 전부에 걸린다. 실측(2026-08-27): CRM 티켓 11/11 매칭. 직전 web 티켓 400건 중 10건(2.5%) 과다 매칭인데 대부분 Stripe 「캠페인 무료 1개월」 이라 무해하다(원문 2,147자). ⚠️ social_login_guide 의 인증 키워드로도 CRM 티켓 11건이 전부 통과하긴 했으나 걸린 단어가 전부 `어드민`·`회원` 이었다 — 어드민이 아닌 프로젝트의 캠페인 티켓은 놓친다. 우연히 걸리던 것을 이 항목이 대체한다."
+    }
+  },
+  "_keywords_note": "conditions.keywords (정규식) 는 project_types 를 통과한 뒤 티켓 제목+설명으로 한 번 더 좁힌다. 값은 과거 완료 web 티켓 120건 재생으로 정했다 — 정답은 '그 티켓 커밋이 실제로 건드린 파일 경로'이고, 위 키워드로 누락 0건(재현율 100%)이었다. ⚠️ 재현율 우선으로 일부러 넓게 잡았다: 좁히면 절감은 커지지만 규칙이 조용히 빠지고, 그 실패는 #233 이 고친 '가이드가 NONE 이라 규칙을 못 봤다'와 같은 종류다. ⚠️ 티켓 본문이 없는 호출부에서는 이 조건이 무시되고 그대로 실린다(fail-open). ⚠️ 효과는 크지 않다 — 완벽히 골라도 티켓당 약 27,000자(프롬프트의 9%)다. ⚠️ **첨부에만 요구사항이 있는 티켓은 못 본다** — 실행기에서 `attachments_info` 는 가이드 선택보다 뒤(L1537 vs L1341)라 지금 구조로는 넣을 수 없다. 자동등록은 `attachment_text_service` 덕에 설명이 두꺼워져 대체로 괜찮지만 수동생성+첨부는 샌다. ⚠️ **'누락 0' 은 양성 41건 기준이다**(social 8 + payment 27 + ai_api 6). batch·vision 은 표본에 실제 필요가 0건이라 재현율이 정의되지 않는다 — 그 가이드가 불필요하다는 뜻이 **아니다**(p70 은 data-purge 배치를 운영 중이고 PDF 서류분석도 살아 있다)."
+}

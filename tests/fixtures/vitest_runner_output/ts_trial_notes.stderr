@@ -1,0 +1,356 @@
+stderr | test/memos.test.ts > GET /api/memos > DB 오류 시 500 과 한국어 메시지를 반환한다
+[2026-11-06T01:49:06.973Z] [ERROR] GET /memos failed
+[2026-11-06T01:49:06.973Z] Error details: {
+  name: 'Error',
+  message: 'DB 연결 실패',
+  stack: 'Error: DB 연결 실패\n' +
+    '    at /w/api/test/memos.test.ts:163:39\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n' +
+    '    at new Promise (<anonymous>)\n' +
+    '    at runWithTimeout (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n' +
+    '    at runTest (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)'
+}
+
+stderr | test/memos.test.ts > POST /api/memos > DB 오류 시 500 과 한국어 메시지를 반환한다
+[2026-11-06T01:49:07.071Z] [ERROR] POST /memos failed
+[2026-11-06T01:49:07.071Z] Error details: {
+  name: 'Error',
+  message: 'DB 오류',
+  stack: 'Error: DB 오류\n' +
+    '    at /w/api/test/memos.test.ts:253:39\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n' +
+    '    at new Promise (<anonymous>)\n' +
+    '    at runWithTimeout (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n' +
+    '    at runTest (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)'
+}
+
+stderr | test/memos.test.ts > DELETE /api/memos/:id > DB 오류 시 500 과 한국어 메시지를 반환한다
+[2026-11-06T01:49:07.129Z] [ERROR] DELETE /memos/:id failed
+[2026-11-06T01:49:07.129Z] Error details: {
+  name: 'Error',
+  message: 'DB 오류',
+  stack: 'Error: DB 오류\n' +
+    '    at /w/api/test/memos.test.ts:317:39\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n' +
+    '    at new Promise (<anonymous>)\n' +
+    '    at runWithTimeout (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n' +
+    '    at runTest (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)'
+}
+
+stderr | test/auth.test.ts > POST /api/auth/login > 올바른 자격증명이면 200 과 세션 쿠키를 돌려준다
+[2026-11-06T01:49:07.222Z] [ERROR] POST /auth/login failed
+[2026-11-06T01:49:07.222Z] Error details: {
+  name: 'Error',
+  message: 'DB 오류',
+  stack: 'Error: DB 오류\n' +
+    '    at /w/api/test/auth.test.ts:188:39\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n' +
+    '    at new Promise (<anonymous>)\n' +
+    '    at runWithTimeout (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n' +
+    '    at runTest (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)'
+}
+
+stderr | test/auth.test.ts > POST /api/auth/logout > 세션을 무효화하고 쿠키를 만료시킨다
+[2026-11-06T01:49:07.531Z] [ERROR] POST /auth/logout failed
+[2026-11-06T01:49:07.531Z] Error details: {
+  name: 'Error',
+  message: 'DB 오류',
+  stack: 'Error: DB 오류\n' +
+    '    at /w/api/test/auth.test.ts:271:39\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n' +
+    '    at new Promise (<anonymous>)\n' +
+    '    at runWithTimeout (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n' +
+    '    at runTest (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n' +
+    '    at runFiles (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1787:3)'
+}
+
+stderr | test/auth.test.ts > GET /api/auth/me > 유효한 세션이면 사용자를 반환한다
+[2026-11-06T01:49:07.572Z] [ERROR] GET /auth/me failed
+[2026-11-06T01:49:07.572Z] Error details: {
+  name: 'Error',
+  message: 'DB 오류',
+  stack: 'Error: DB 오류\n' +
+    '    at /w/api/test/auth.test.ts:327:39\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n' +
+    '    at file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n' +
+    '    at new Promise (<anonymous>)\n' +
+    '    at runWithTimeout (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n' +
+    '    at runTest (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n' +
+    '    at runSuite (file:///w/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)'
+}
+
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/signup > 이메일을 소문자로 정규화하고 비밀번호는 해시로 저장한다
+TypeError: undefined is not iterable (cannot read property Symbol(Symbol.iterator))
+ ❯ test/auth.test.ts:90:27
+     88|     });
+     89| 
+     90|     const [sql, params] = mockExecute.mock.calls[0] as [string, unknow…
+       |                           ^
+     91|     expect(sql).toMatch(/INSERT INTO.*\busers\b/is);
+     92|     expect(params[0]).toBe('mixed@example.com');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/signup > 세션 토큰 원문은 저장하지 않고 sha256 해시만 저장한다
+AssertionError: expected 1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ 1
+
+ ❯ test/auth.test.ts:114:23
+    112|     expect(params[0]).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
+    113|     expect(params[0]).not.toBe(rawToken);
+    114|     expect(params[1]).toBe(3);
+       |                       ^
+    115|     expect(params[2]).toBe(SESSION_TTL_SECONDS);
+    116|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/signup > 이미 쓰는 이메일이면 409 를 반환한다
+AssertionError: expected 201 to be 409 // Object.is equality
+
+- Expected
++ Received
+
+- 409
++ 201
+
+ ❯ test/auth.test.ts:127:28
+    125|       payload: { email: 'dup@example.com', password: 'corr3ct-horse-ba…
+    126|     });
+    127|     expect(res.statusCode).toBe(409);
+       |                            ^
+    128|     expect(res.json()).toEqual({ error: '이미 사용 중인 이메일입니다.' });
+    129|     expect(sessionCookie(res)).toBeUndefined();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/signup > DB 오류 시 500 과 한국어 메시지를 반환한다
+AssertionError: expected 409 to be 500 // Object.is equality
+
+- Expected
++ Received
+
+- 500
++ 409
+
+ ❯ test/auth.test.ts:195:28
+    193|       payload: { email: 'err@example.com', password: 'corr3ct-horse-ba…
+    194|     });
+    195|     expect(res.statusCode).toBe(500);
+       |                            ^
+    196|     expect(res.json()).toEqual({ error: '회원가입을 처리하지 못했습니다.' });
+    197|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/login > 올바른 자격증명이면 200 과 세션 쿠키를 돌려준다
+AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ test/auth.test.ts:221:28
+    219|     });
+    220| 
+    221|     expect(res.statusCode).toBe(200);
+       |                            ^
+    222|     expect(res.json()).toEqual({ user: { id: 5, email: 'me@example.com…
+    223|     expect(sessionCookie(res)).toContain('HttpOnly');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/login > DB 오류 시 500 과 한국어 메시지를 반환한다
+AssertionError: expected 200 to be 500 // Object.is equality
+
+- Expected
++ Received
+
+- 500
++ 200
+
+ ❯ test/auth.test.ts:278:28
+    276|       payload: { email: 'me@example.com', password: PASSWORD },
+    277|     });
+    278|     expect(res.statusCode).toBe(500);
+       |                            ^
+    279|     expect(res.json()).toEqual({ error: '로그인을 처리하지 못했습니다.' });
+    280|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/logout > 세션을 무효화하고 쿠키를 만료시킨다
+AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ test/auth.test.ts:294:28
+    292|     });
+    293| 
+    294|     expect(res.statusCode).toBe(200);
+       |                            ^
+    295|     expect(res.json()).toEqual({ ok: true });
+    296|     expect(mockExecute).toHaveBeenCalledWith(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  test/auth.test.ts > POST /api/auth/logout > DB 오류 시 500 을 반환한다
+AssertionError: expected 200 to be 500 // Object.is equality
+
+- Expected
++ Received
+
+- 500
++ 200
+
+ ❯ test/auth.test.ts:333:28
+    331|       headers: { ...SAME_ORIGIN, cookie: 'sid=session-token' },
+    332|     });
+    333|     expect(res.statusCode).toBe(500);
+       |                            ^
+    334|     expect(res.json()).toEqual({ error: '로그아웃을 처리하지 못했습니다.' });
+    335|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  test/auth.test.ts > GET /api/auth/me > 유효한 세션이면 사용자를 반환한다
+AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ test/auth.test.ts:348:28
+    346|       headers: { host: HOST, cookie: 'sid=session-token' },
+    347|     });
+    348|     expect(res.statusCode).toBe(200);
+       |                            ^
+    349|     expect(res.json()).toEqual({ user: { id: 9, email: 'me@example.com…
+    350|     expect(mockExecute).toHaveBeenCalledWith(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  test/auth.test.ts > GET /api/auth/me > 만료된 세션이면 401 과 함께 쿠키를 지운다
+AssertionError: expected 200 to be 401 // Object.is equality
+
+- Expected
++ Received
+
+- 401
++ 200
+
+ ❯ test/auth.test.ts:371:28
+    369|       headers: { host: HOST, cookie: 'sid=expired-token' },
+    370|     });
+    371|     expect(res.statusCode).toBe(401);
+       |                            ^
+    372|     expect(sessionCookie(res)).toContain('Max-Age=0');
+    373|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  test/auth.test.ts > GET /api/auth/me > DB 오류 시 500 을 반환한다
+AssertionError: expected 401 to be 500 // Object.is equality
+
+- Expected
++ Received
+
+- 500
++ 401
+
+ ❯ test/auth.test.ts:382:28
+    380|       headers: { host: HOST, cookie: 'sid=session-token' },
+    381|     });
+    382|     expect(res.statusCode).toBe(500);
+       |                            ^
+    383|     expect(res.json()).toEqual({ error: '인증 상태를 확인하지 못했습니다.' });
+    384|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  test/memos.test.ts > 메모 API 인증 보호 > 세션 쿠키가 없으면 DELETE 는 401 을 반환한다
+AssertionError: expected 403 to be 401 // Object.is equality
+
+- Expected
++ Received
+
+- 401
++ 403
+
+ ❯ test/memos.test.ts:82:28
+     80|   it('세션 쿠키가 없으면 DELETE 는 401 을 반환한다', async () => {
+     81|     const res = await (await app()).inject({ method: 'DELETE', url: '/…
+     82|     expect(res.statusCode).toBe(401);
+       |                            ^
+     83|   });
+     84| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path /w/api
+npm error workspace api@1.0.0
+npm error location /w/api
+npm error command failed
+npm error command sh -c vitest run
+
+stderr | src/test/HomePage.test.tsx > HomePage 렌더링 > 로딩 중 텍스트가 먼저 표시된다
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+stderr | src/test/LoginPage.test.tsx > LoginPage 렌더링 > 이메일·비밀번호 입력 폼과 회원가입 링크를 표시한다
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+stderr | src/test/App.test.tsx > App > shows the API status on the home page when signed in
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+stderr | src/test/SignupPage.test.tsx > SignupPage 렌더링 > 이메일·비밀번호·비밀번호 확인 입력과 로그인 링크를 표시한다
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+

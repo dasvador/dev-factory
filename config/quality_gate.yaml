@@ -1,0 +1,21 @@
+quality_gate:
+  coverage:
+    line: 80
+    branch: 70
+    function: 90
+
+  tests:
+    pass_rate: 100
+
+  timeout:
+    unit: 300
+    integration: 600
+    build: 300
+
+  on_failure:
+    lint: block
+    type: block
+    unit: create_ticket
+    integration: create_ticket
+    build: block
+    coverage_below: warn

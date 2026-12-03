@@ -1,0 +1,124 @@
+# API Structure
+
+> 이 문서는 `CLAUDE.md` 에서 분리됐다. 본문은 **한 글자도 바뀌지 않았다** —
+> 옮긴 이유와 방법은 `scripts/split_claude_md.py` 에 있다.
+
+**Location**: `app/api/`
+
+Routers:
+- **projects** (`projects.py`): CRUD for projects, branch validation, auto-generation
+  - `GET /api/projects` - List projects (filter by `is_active`)
+  - `GET /api/projects/{id}` - Get project details
+  - `POST /api/projects` - Create project with optional document upload — `branch_flow=true` 면 기존 저장소를 그 스택 그대로 등록(인테이크 없음, `guide_mode` 기본 `repo`), see [branch-flow.md](branch-flow.md)
+    - Validates branch exists (for manual input)
+    - **Auto-generation** (`auto_generate=true`): Creates branch from template repository
+      - Branch name: `project_{id}`
+      - Template: `dasvador/project-default` (main branch, `FACTORY_TEMPLATE_REPO_URL`)
+    - **Document Upload**: Accepts multiple files (API specs, ERD, wireframes, etc.)
+      - Files uploaded to `documents/` directory in repository
+      - Commits and pushes documents to branch
+      - Auto-creates ticket: "documents 디렉토리의 개발 문서를 참고해서 모든 기능을 구현해줘"
+      - Ticket created via `POST /api/tickets/auto-register`
+  - `POST /api/projects/{id}/ci-cache/reset` - 그 프로젝트의 Flutter CI 캐시(호스트 디렉터리, pub·Gradle) 비우기 — 깨지거나 오염된 캐시용. 그 프로젝트 CI 가 캐시를 쓰는 중이면 409. See [ticket-execution-flow.md](ticket-execution-flow.md) "CI 샌드박스"
+  - `POST /api/projects/{id}/intake` - 등록 인테이크 재실행 (스택 재감지 + 빌드 재검사, web 전용). See [Project Registration Intake](project-intake.md#project-registration-intake-등록-저장소-검사--0티켓-nextjs-배포)
+  - `PUT /api/projects/{id}` - Update project (`branch_flow`·`guide_mode`(`""` 이면 비움)·`pr_rules`(`{}` 이면 비움) 포함)
+  - `DELETE /api/projects/{id}` - Delete project (soft-delete by setting `is_active=false`)
+- **tickets** (`tickets.py`): CRUD for tickets, bulk operations, related tickets
+  - `GET /api/tickets/{id}/deployment` - The ticket's latest deploy record (`deployments` row by `ticket_id`): `status` QUEUED/RUNNING/SUCCEEDED/FAILED, `deploy_url`, `error_message`, `commit_hash`; 404 when it has none. Read-only. Use this, not the CI request status, to know whether it deployed — CI `COMPLETED`/`ESCALATED` is decided by test/build alone, so a failed deploy still reads `COMPLETED` there. (Slack bot's 🚀 notice reads it.)
+  - `GET /api/tickets` - List tickets with server-side pagination, filtering, and search
+    - **Pagination**: `page` (default: 1), `page_size` (default: 30)
+    - **Filters**: `status`, `category`, `project_id` (server-side)
+    - **Search**: `search` parameter — searches by title (ILIKE) or ticket ID (exact match)
+    - **Response**: `PaginatedTicketResponse` with `items`, `total`, `page`, `page_size`, `total_pages`
+    - Excludes tickets from inactive projects (JOIN filter)
+    - Returns most recent tickets first (ORDER BY created_time DESC)
+  - `POST /api/tickets/auto-register` - AI-powered automatic ticket creation from free text
+    - 역량 판정(`classify_evolution_intent`)이 "팩토리 자체 수정"(`system_only`)이나 "팩토리에 인프라 부족"(`infrastructure_needed`)으로 보면, 시스템 티켓(`[Factory]`)을 **`FACTORY_PROJECT_ID`** 프로젝트에 만든다(`app/core/identity.py`). 설정이 없으면 `system_only` 는 아무 티켓도 만들지 않고 화면에 알리며, `infrastructure_needed` 는 선행 티켓 없이 프로젝트 티켓만 만든다. 예전엔 이름에 'jang2su' 가 든 프로젝트를 찾고, 없으면 사용자가 고른 프로젝트에 시스템 티켓을 만들었다.
+    - Analyzes user requirements and generates structured tickets
+    - **Project Structure-Aware**: Loads cached project structure from `.structure_cache/`
+      - AI references existing directory layout, file patterns, and architecture
+      - Generates tickets consistent with project's coding conventions
+      - Suggests specific file locations based on existing structure
+      - Works for both main project and connected API project (if exists)
+    - **Smart Project Detection**: For mobile projects with connected API projects:
+      - AI automatically detects if API changes are needed
+      - Creates separate tickets: one for mobile (UI) and one for API (backend)
+      - Each ticket assigned to correct project_id automatically
+      - Both tickets reference their respective project structures
+    - **텍스트 첨부는 생성기 입력에 실린다** (`attachment_text_service`): 예전에는 생성기에 `free_text`만 넘기고 첨부는 티켓이 만들어진 **뒤에** 붙였다. 그래서 지시서 md를 첨부하고 입력창에 짧게 쓰면 생성기가 보는 것은 그 몇 글자뿐이었다. 실측(2026-08-24, p93 #3566): 6항목짜리 4단계 지시서를 첨부하고 입력창에 `티켓 내용을 진행해줘` 8글자만 넣자 ⓐ 복잡도를 못 재 **`sonnet`이 배정**되고(같은 지시서의 1~3단계는 `opus`, 전 항목 반영) ⓑ 설명이 "요구사항을 보완해 주세요"라는 **플레이스홀더**가 됐다. 결과는 6항목 중 2개만 반영된 채 AI가 `All four tasks are complete`로 보고 — 24분에 끝난 건 빨라서가 아니라 4항목을 안 해서다. **모델은 등록 시점에 확정되어 되돌릴 수 없으므로**, 실행기가 첨부를 읽는다는 사실로는 이 손실을 메울 수 없다. 이제 `.md/.markdown/.txt/.rst` 첨부 본문을 읽어 생성기 입력에 덧붙인다. 상한은 **파일당 20k · 개수 5 · 전체는 그 곱(100k)** 이다 — 전체를 독립된 숫자로 두면 탈락 사유가 둘(개수 초과 / 예산 소진)이 되고, 실제로 첫 값 40k 에서는 상한이 '5개'가 아니라 **큰 지시서 2개**에서 걸려 주석과 어긋났다. 곱으로 묶으면 예산만으로 파일이 통째로 탈락하는 일이 없어 사유가 하나로 줄고, 그 하나는 항상 표시된다. ⚠️ **개수 5는 여기서 새로 생기는 상한이다** — 티켓 첨부에는 원래 개수 제한이 없다(`attachments.py` 는 `MAX_FILE_SIZE` 500MB만 보고, `main.js` 는 for-of 로 전부 올린다; 5개는 questions/chat 규약이다). 절단·누락은 **본문에 명시**하고, 누락 안내는 **헤더 바로 아래**에 둔다(100k 블록 끝에 붙이면 생성기가 읽는다는 보장이 없고, 그 실패는 이 기능이 막으려는 실패와 같은 종류다). 데이터 파일(`.csv/.json/.xlsx`)은 제외 — 실행기에 별도의 `data_imports/raw/` 규율이 있고 표 데이터는 요구사항이 아니다. ⚠️ 이 경로의 `project_info` 에는 **`project_structure` 가 들어가지 않는다**(구조 주입은 대화하기 경로의 `conversation_service._fetch_project_structure` 뿐) — 생성기 프롬프트에서 이 섹션 말고 큰 블록은 없다.
+      - ⚠️ **인코딩 폴백은 한글·서유럽어를 지키고 일본어 `.md` 를 깨뜨린다.** `utf-8-sig` → `cp949` 순. ⚠️ **표본의 모양이 결론을 뒤집으므로 무엇을 쟀는지까지 적는다** — 이 수치는 두 번 고쳐졌다. 첫 측정은 고바이트만 연속하는 인위적 문자열이라 latin-1 이 100% 오독으로 나왔는데, 그러면 cp949 로 항상 짝이 맞아 실제 파일과 다른 답이 된다. 실제 문장·마크다운 줄로 300회씩 재측정: cp949 한글 **0** · latin-1 산문 **0**(거부 298) · cp932 산문 **0** · EUC-JP 산문 **22%** · **cp932 마크다운 41%** · **EUC-JP 마크다운 100%** (UTF-16은 NUL 가드가 전부 잡는다). 깨질 때 나오는 것은 `None` 이 아니라 **한글 쓰레기 문자열**이라 생성기가 그것을 요구사항 원문으로 읽는다. **산문보다 마크다운이 더 깨지는 이유**는 짧은 줄과 `## `·`- ` 같은 ASCII 마커가 바이트 흐름을 계속 **재동기화**해 이중바이트 구간이 매번 cp949 유효 짝으로 떨어지기 때문이고, 하필 이 기능이 먹는 것이 `.md` 지시서라 **입력 형태가 최악의 경우**다(minnanocare 가 일본어 프로젝트). **인코딩 자동 탐지는 넣지 않는다** — 순서를 바꾸면 반대쪽이 깨지고 위험 대비 과하다. 남는 방어는 cp949 폴백 발화 시의 WARNING 한 줄(**파일명 포함** — 디코딩 실패는 호출부가 파일명과 남기는데 조용히 통과하는 쪽이 익명이면 짚을 수 없다)이고, `tests/test_attachment_text_service.py::TestEncodingFallbackBoundary` 가 그 한 줄과 **한계 자체**를 마크다운 표본으로 고정한다. 같은 병의 선례: 배포 실패 분류의 "부분 스캔이 결론을 뒤집는다", 코드리뷰 규모 게이트의 "티켓당 커밋 간격을 리뷰 범위로 착각했다".
+      - ⚠️ **첨부가 있는데 하나도 못 실은 경우는 결과가 도입 이전과 동일하다** — 지시서를 `.pdf/.docx/.hwp` 로 올렸거나 디코딩에 실패하면 생성기는 다시 입력창 문구만 본다. 조용히 지나가면 나중에 모델이 낮게 잡힌 티켓의 원인을 규명할 수 없으므로 `ATTACHMENT_TEXT_EMPTY` 경고에 첨부 수·확장자·지원 확장자를 남긴다(`code_review_service` 의 `NOTHING_TO_REVIEW`/`NO_FILE_LIST` 와 같은 관용구).
+      - ⚠️ **주입 지점은 생성기 하나뿐이다.** `classify_evolution_intent`에 실으면 지시서의 인프라 용어("작업 큐", "분산락")를 보고 프로젝트 티켓이 팩토리 자체 저장소로 **조용히 오라우팅**될 수 있고, `use_ai_analysis=False` 경로와 생성 실패 폴백(`description = free_text`)에 실으면 설명이 통째로 지시서가 된다. `tests/test_attachment_text_wiring.py`가 이 경계를 행동으로 강제한다(소스 문자열 검사가 아니라, 분류기가 받은 인자를 본다).
+      - ⚠️ **자동 티켓 분할은 하지 않는다** — 검토 후 폐기했다. 기획자가 지시서를 이미 단계별로 나눠 등록하고 있고(1~4단계 md 자체가 그 산물), 팩토리가 또 쪼개면 이미 나뉜 것을 다시 나눈다. 총 소요도 줄지 않는다: 준비 단계(최근티켓 요약 27초 + 가이드 851,901자 요약 53초 + 문서 요약 51초 = **티켓당 2분 12초**)가 N번 반복되고, 같은 저장소 티켓은 `_busy_repo_keys`로 어차피 직렬화된다. 실측으로도 p93이 느린 건 오버헤드가 아니라 작업량이다 — #3553은 **451턴·359,309 출력토큰·Edit 114회**(p70 전형은 23~44턴·6~38k), 프롬프트는 오히려 p93이 작다(100~122KB vs p70 265KB). 소요 = 출력토큰 ÷ 처리속도이고 초당 73~93토큰은 opus 정상치다. `claude_service.py`의 "Always generate exactly ONE ticket"은 그대로 둔다. ⚠️ 다만 그 규칙의 근거 커밋 `0f6c14e`("서브에이전트가 병렬 처리하므로 분할 불필요")는 **실측상 성립하지 않는다** — #3553·#3558·#3550 모두 Agent 호출 **0회**다. 규칙은 남기되 근거는 이 문단으로 대체한다.
+      - **이 변경이 못 잡는 것**: "전부 완료"라는 자기보고가 절반만 한 것이었을 때. #3566은 **이미 사람이 쪼갠 조각**인데도 절반만 됐으므로 분할로도 안 잡힌다. → 대응은 `base_ticket_execution.md` 의 **항목별 보고 규칙**(바로 아래)이고, **커버리지 게이트(완료 시 항목↔diff 대조 → 누락분 후속 티켓 자동 생성)는 측정 후 보류**했다.
+      - ⚠️ **커버리지 게이트 보류 근거 (2026-08-24, 되풀이하지 말 것)**. ① **대상이 희소하다** — 180일간 첨부 236건 중 텍스트 30건, 그중 `### N.M` + `## N. 구현 범위` 구조는 **4건**이고 전부 p93 하나다(p70·p80·p91·p54 = 0). ② **관측된 누락의 원인이 모델 오배정이고 위 변경이 그것을 먼저 고친다** — 4건을 커밋 단위로 대조하면 **sonnet 2/2 누락**(#3550 6항목 중 3개 · #3566 6항목 중 4개), **opus 2/2 완주**(#3553 7항목 · #3558 7항목, 요약을 `§3.1` 형식으로 써서 전 항목 대응). #3550의 §3.4 `DOM 기반 HTML 파싱`은 조용히 건너뛰어 **다음 티켓 #3553이 `html.ts`를 231줄 새로 만들어 주웠다**. ③ 게이트는 티켓당 AI 1콜을 **티켓 실행·사양서·브라우저 테스트와 공유하는** CLI rate limit 예산에서 쓴다. ④ 지시서 `## 2. 선행 조건`에 이미 된 것이 적혀 있으면 미반영으로 오독해 **노이즈 티켓**이 된다. ⚠️ n=4이므로 "sonnet이면 누락"은 상관이지 인과 증명이 아니고, 위 변경이 opus 배정을 **보장하지도 않는다**(생성기의 모델 추천은 결정적이지 않다). **재검토 조건**: 위 변경 반영 후에도 **opus로 배정된** 지시서 티켓에서 항목 누락이 나오면. 감시자는 일일 모니터링 스킬의 「기한부 관측」 절에 쿼리와 함께 있다 — 보류 판단은 "안 만든다"가 아니라 **"재검토 시점에 쓸 데이터를 지금부터 모은다"** 이고, 그 데이터가 아래 정산 줄이다.
+      - **항목별 보고 규칙** (`base_ticket_execution.md`, 결과 형식 절): 번호 매긴 구현 범위가 티켓 설명 **또는 첨부**에 있으면 요약을 **정산 줄로 시작**(`구현 범위 6항목 중 4항목 반영 / 2항목 미착수 (§3.4, §3.6)`)하고 항목 번호별로 쓰며, 못 한 항목을 이름과 이유로 명시한다. AI 호출 **0회 추가**. ⚠️ **정산 줄이 맨 앞이어야 하는 이유**는 이 요약이 `_record_ticket_knowledge` → `lesson_service.schedule` 을 거쳐 교훈 추출기가 이 요약을 읽어 이후 티켓의 과거 사례(교훈)로 만들기 때문이다 — 정산 줄이 맨 앞에 있어야 "일부만 반영"이 먼저 읽히고, 부분 완료가 성공 패턴으로 기록되지 않는다(예전 JSON 사례는 앞 300자만 잘라 주입해서, 정산 줄이 없으면 목록 **중간에서 잘렸다** — 2026-10-15 은퇴)(같은 병의 선례: #3378이 2줄 테스트 단언만 커밋하고 통과한 것을 지식베이스가 ✅로 적었다 — [Admin Sync](admin-projects.md#admin-projects-db-reference-managing-another-projects-data) 절). ⚠️ **범위 한정이 문언에 있어야 한다** — `### 3.1` 꼴은 티켓 설명 **2,459건 중 0건**(첨부에만 있다)인데 평범한 `1. 2. 3.` 번호 목록은 **1,190건(48%)** 이라, 부정 예시가 없으면 규칙이 절반의 티켓에 넓게 걸린다. Tests: `tests/test_scope_item_reporting_rule.py`.
+    - Background processing with immediate response
+  - Ticket type is derived from the associated project's `project_type`
+- **admin** (`admin.py`): Executor locks, statistics, settings management, log file access
+  - Includes log viewer endpoints (no separate logs router)
+  - `POST /api/admin/projects/{id}/run-full-browser-test` - Manually trigger a full-scan Browser Test (dev environment only)
+  - `POST /api/admin/projects/{id}/verify` / `/unverify` - Flip the `is_verified` flag used by Browser Test eligibility
+  - `POST /api/admin/question-attachments/cleanup?older_than_days=N` - Manually trigger question attachment cleanup (same routine as the daily scheduler)
+- **integrations** (`integrations.py`): External integrations (Jira, Figma, etc.)
+- **attachments** (`attachments.py`): File upload/download for tickets
+  - `POST /api/attachments/upload` - Upload file to ticket
+  - `GET /api/attachments/{id}` - Download attachment
+  - `DELETE /api/attachments/{id}` - Delete attachment
+  - `GET /api/tickets/{id}/attachments` - List ticket attachments
+- **questions** (`questions.py`): Project Q&A with Claude + multimodal image attachments
+  - `GET /api/questions/` - Paginated list with `project_id` / `status` / `search` filters
+  - `GET /api/questions/{id}` - Single question with answer and attachments
+  - `POST /api/questions/ask` - Submit question (multipart: `project_id`, `question_text`, `files[]` up to 5 files, 10 MB each, any type). Returns immediately; background task runs Claude against an isolated clone of the project repo. Files are copied into `.question_images/` inside the workspace so Claude's Read tool can view them.
+  - `GET /api/questions/{id}/attachments/{filename}` - Serve a stored attachment image for UI preview
+  - `GET /api/questions/{id}/outputs/{filename}` - **Download an AI-generated output file** (Content-Disposition: attachment). When the user asks for a downloadable file/export (e.g. "DB 테이블·컬럼 정리해서 파일로"), Claude writes a deliverable into the clone; after the answer, `capture_output_files()` grabs the new files (git-untracked, excluding `.question_images`) into `question_outputs/{id}/`, stores metadata on `ProjectQuestion.output_files` (JSON), and the UI shows download buttons. **A CSV deliverable is grouped for readability** (`_group_csv`: repeated leading values like a table name are blanked after the first row of each group, so it reads grouped in Excel; BOM added for Korean) — the answer prompt steers Claude to emit a readable, non-developer-friendly CSV (plain-language types + description column, not `.sql`/`.xlsx`). Files older than 30 days are cleaned with the attachment cleanup; deleting a question removes outputs too.
+  - `DELETE /api/questions/{id}` - Delete a question (also removes its attachment + output files)
+- **conversations** (`conversations.py`): Conversational AI chat (대화하기) — private per Google user, SSE-streamed. See [Conversational AI](conversational-ai.md#conversational-ai-대화하기).
+  - `GET /api/conversations/` - List the current user's conversations (newest first)
+  - `POST /api/conversations/` - Create a conversation (optional `project_id`)
+  - `GET /api/conversations/{cid}` - Conversation + messages (ownership-enforced, 404 on mismatch)
+  - `DELETE /api/conversations/{cid}` - Delete conversation + messages + attachment/clone dirs
+  - `GET /api/conversations/{cid}/attachments/{filename}` - Serve a stored attachment image
+  - `POST /api/conversations/{cid}/messages` - Append a user message and **stream the assistant reply over SSE** (multipart: `text`, `code_mode` bool, `files[]` ≤5). `code_mode=true` clones the project repo for code/DB exploration; falls back to lightweight on clone failure.
+- **api_catalog** (`api_catalog.py`): API 카탈로그 및 프로젝트별 키 관리
+  - `GET /api/api-catalog/` - 카탈로그 목록 조회 (filter: `is_active`)
+  - `GET /api/api-catalog/{id}` - 카탈로그 상세 조회
+  - `GET /api/api-catalog/{id}/key` - 공통 API 키 조회 (마스킹 포함)
+  - `POST /api/api-catalog/` - 카탈로그 등록
+  - `PUT /api/api-catalog/{id}` - 카탈로그 수정
+  - `DELETE /api/api-catalog/{id}` - 카탈로그 삭제
+  - `GET /api/api-catalog/project-keys/{project_id}` - 프로젝트별 저장된 키 조회
+  - `PUT /api/api-catalog/project-keys/{project_id}` - 프로젝트별 키 일괄 저장
+- **deploy** (`deploy.py`): Deployment trigger and management
+  - `POST /api/deploy/trigger` - 배포 트리거 (`environment`: `dev` | `rc` | `prod`)
+  - `GET /api/deploy/domains` - Route 53 도메인 목록 (빈 목록 시 `jan2s.ai` fallback)
+  - `GET /api/deploy/subdomain/{project_id}` - 프로젝트명 → 영문 subdomain 변환 (비-ASCII 지원)
+  - `POST /api/deploy/dev-domain/{project_id}` - dev 앱에 커스텀 HTTPS 도메인(`{sub}.dev.jan2s.ai`) 부여 (Route53 A레코드 + Coolify FQDN + 재배포, VPN 전용)
+  - `DELETE /api/deploy/dev-domain/{project_id}` - dev 커스텀 도메인 해제 (DNS 삭제 + FQDN 비우기 + 재배포)
+  - `POST /api/deploy/rc-domain/{project_id}` - rc 앱 도메인 변경(`{sub}.rc.jan2s.ai`) (Route53 + Coolify FQDN + 재배포, VPN 전용). 첫 RC 배포 시에는 자동 부여되므로 보통 변경 용도
+  - `GET /api/deploy/rc-domain-status/{project_id}` - rc 도메인 HTTPS 발급/serving 상태 (`active` | `pending` | `none`)
+  - `DELETE /api/deploy/rc-domain/{project_id}` - rc 도메인 해제 (DNS 삭제 + FQDN 비우기 + 재배포, RC 앱은 유지)
+  - `GET /api/deploy/rc-status` / `GET /api/deploy/rc-status/{project_id}` - RC 배포 상태 조회
+  - `DELETE /api/deploy/rc-cleanup/{project_id}` - RC 앱 + DNS 정리 (DB 스키마 `p{id}_db`는 dev와 공유 중이므로 보존)
+  - `GET /api/deploy/prod-status` - Prod 배포 상태 조회
+  - `GET /api/deploy/prod-status/{project_id}` - 특정 프로젝트 prod 상태
+  - `GET /api/deploy/deployment-status/{deployment_uuid}` - 배포 진행 상태
+  - `GET /api/deploy/app-detail/{project_id}` - 프로젝트의 dev/rc/prod 앱 상세 정보 (DB 캐시 + 필요 시 Coolify API)
+  - `DELETE /api/deploy/prod-cleanup/{project_id}` - Prod 리소스 전체 정리
+- **db_migration** (`db_migration.py`): 테이블 단위 데이터 마이그레이션 (dev→prod 또는 다른 프로젝트 dev→dev). See [Data Migration](../../CLAUDE.md#data-migration-테이블-단위-데이터-복사).
+  - `GET /api/db-migration/tables/{project_id}` - dev/prod 양쪽 `p{id}_db` 테이블 목록 + row 수
+  - `GET /api/db-migration/sibling-projects/{project_id}` - 같은 `repository_url` 공유 프로젝트 목록 (dev→dev 대상 후보)
+  - `POST /api/db-migration/migrate` - 테이블 1개 UPSERT 복사 (`source_project_id`/`dest_project_id` 미지정 시 dev→prod 하위호환)
+- **eval_acceptance** (`eval_acceptance.py`): 요구 충족 평가셋의 사람 라벨 화면(`/eval/acceptance`). 이 컴퓨터(루프백, 전달 헤더 없음) + 팩토리 자기 화면(Origin·Sec-Fetch-Site) + 로그인 세션만 — 고객 요청·diff. 판정기 출력은 내보내지 않는다. See [database-models.md](database-models.md) `acceptance_verdict` 「평가」.
+  - `GET /api/eval/acceptance/cases?kinds=normal,swapped&todo=true` - 라벨할 케이스 목록 + kind 별 진행
+  - `GET /api/eval/acceptance/case?id=…` - 케이스 하나(요청·기준·내 라벨·메모·diff, 규칙 정답 여부)
+  - `POST /api/eval/acceptance/case/label?id=…` - `{index, status?, note?}` 기준 하나를 즉시 저장(`status: null` = 지움; 규칙 정답·injection 은 400)
+  - `GET /api/eval/acceptance/cases?blind=true` - 블라인드 10건(C)만, 기준 전부. 판정·근거는 이 쪽 응답에 절대 없다
+  - `GET /eval/acceptance/audit` - 판정 검수 화면(A) — 아래 셋은 판정 캐시를 읽는다(`acceptance_eval_audit.py`)
+  - `GET /api/eval/acceptance/audit/targets?model=sonnet&todo=` - 검수 대상(표본 규칙별 수, 블라인드 대기로 보류된 수) + A 지표
+  - `GET /api/eval/acceptance/audit/item?id=…&i=…` - 판정 하나: 기준·판정·근거·근거 파일의 diff·전체 diff·내 답 (블라인드 라벨 전이면 409)
+  - `POST /api/eval/acceptance/audit/item?id=…&i=…` - `{answer: met|not_met|unclear|unknown|null, note?}` 즉시 저장(`acceptance_audit.json`)
+  - `GET /eval/acceptance/compare` - 판정 비교 화면 — 두 판정기(sonnet·opus)가 미충족으로 갈린 기준만, 설명 A/B 중 맞는 쪽 고르기
+  - `GET /api/eval/acceptance/compare/targets` - 갈린 기준 목록·진행·두 판정기 일치율·인용 코드 실재율·추정 미충족 정밀도
+  - `GET /api/eval/acceptance/compare/item?id=…&i=…` - 기준 하나의 두 설명(상태·근거·근거 파일 diff·diff 에 없는 인용). **모델 이름은 응답에 없다**
+  - `POST /api/eval/acceptance/compare/item?id=…&i=…` - `{pick: A|B|neither|null, note?}` 즉시 저장(`acceptance_compare.json`, 고른 쪽을 모델로 바꿔 기록)

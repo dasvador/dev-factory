@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}사양서 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<div class="row mb-3">
+    <div class="col-12 d-flex align-items-center flex-wrap gap-2">
+        <h2 class="mb-0"><i class="bi bi-file-earmark-text me-2"></i>사양서</h2>
+        <select class="form-select form-select-sm w-auto ms-2" id="spec-project" onchange="onSpecProjectChange(this.value)" title="프로젝트 선택">
+            <option value="">프로젝트 선택...</option>
+        </select>
+
+        <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+            <select class="form-select form-select-sm w-auto" id="spec-version" onchange="onVersionChange(this.value)" title="버전" style="display:none;"></select>
+            <!-- 내보내기 (다른 프로젝트로 이관용) -->
+            <div class="dropdown" id="spec-export-wrap" style="display:none;">
+                <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="사양서 내보내기">
+                    <i class="bi bi-download me-1"></i>내보내기
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" href="#" onclick="exportSpec('md'); return false;">.md (문서)</a></li>
+                    <li><a class="dropdown-item" href="#" onclick="exportSpec('json'); return false;">.json (이관용·전체)</a></li>
+                </ul>
+            </div>
+            <!-- 가져오기 (다른 프로젝트의 사양서를 이 프로젝트로) -->
+            <button class="btn btn-outline-secondary btn-sm" id="spec-import-btn" onclick="document.getElementById('spec-import-file').click()" style="display:none;" title="사양서 가져오기 (.md / .json)">
+                <i class="bi bi-upload me-1"></i>가져오기
+            </button>
+            <input type="file" id="spec-import-file" accept=".md,.markdown,.json,text/markdown,application/json" style="display:none;" onchange="importSpec(this)">
+            <button class="btn btn-outline-danger btn-sm" id="spec-delete-btn" onclick="deleteCurrentSpec()" style="display:none;" title="이 버전 삭제">
+                <i class="bi bi-trash"></i>
+            </button>
+            <button class="btn btn-primary btn-sm" id="spec-generate-btn" onclick="generateSpecAuto()" disabled
+                    title="사양서를 생성/갱신합니다. web 프로젝트는 코드를 원천으로 화면 단위(v2)로, 그 외는 티켓 이력(v1)으로 시스템이 자동 선택합니다.">
+                <i class="bi bi-magic me-1"></i>사양서 생성/갱신
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Status / progress banner -->
+<div id="spec-status" class="alert d-none mb-3" role="alert"></div>
+
+<!-- Empty / no-project prompt -->
+<div id="spec-empty" class="text-center text-muted py-5">
+    <i class="bi bi-file-earmark-text" style="font-size: 3rem; opacity: 0.3;"></i>
+    <p class="mt-3">프로젝트를 선택한 뒤 <b>사양서 생성/갱신</b>을 눌러 완료된 티켓 이력으로 사양서를 만드세요.</p>
+</div>
+
+<div id="spec-body" class="row" style="display:none;">
+    <!-- 최신 사양 -->
+    <div class="col-lg-8 mb-3" id="spec-col">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <span><i class="bi bi-journal-text me-1"></i>최신 사양</span>
+                <span class="d-flex align-items-center gap-2">
+                    <small class="text-muted" id="spec-meta"></small>
+                </span>
+            </div>
+            <div class="card-body">
+                <div id="spec-markdown" class="markdown-body"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 변경 이력 (티켓 기반) -->
+    <div class="col-lg-4 mb-3" id="changelog-col">
+        <div class="card" id="cl-card" style="position: sticky; top: 1rem;">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-clock-history me-1"></i>변경 이력</span>
+                <span class="d-flex align-items-center gap-2">
+                    <small class="text-muted" id="changelog-count"></small>
+                    <button class="btn btn-sm btn-link text-decoration-none p-0 text-body" onclick="toggleChangelog()" title="변경 이력 접기">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                </span>
+            </div>
+            <div id="cl-collapsible">
+                <!-- search: fixed header (plain div, NOT card-body — card-body flex-grows and pushes the list down) -->
+                <div class="p-2 border-bottom">
+                    <input id="cl-search" class="form-control form-control-sm" placeholder="제목 / #ID 검색" oninput="onChangelogSearchInput()">
+                </div>
+                <!-- scrollable list -->
+                <div id="cl-scroll" style="max-height: 60vh; overflow-y: auto;">
+                    <ul class="list-group list-group-flush" id="spec-changelog"></ul>
+                </div>
+                <!-- "더 보기": fixed footer, always visible below the scroll area -->
+                <div class="p-2 border-top" id="cl-more-wrap" style="display:none;">
+                    <button id="cl-more" class="btn btn-sm btn-outline-secondary w-100" onclick="loadChangelog(false)">
+                        더 보기
+                    </button>
+                </div>
+            </div>
+        </div>
+        <!-- collapsed handle: slim vertical bar on the right to reopen the panel -->
+        <button id="cl-handle" onclick="toggleChangelog()" class="btn btn-outline-secondary w-100"
+                style="display:none; position: sticky; top: 1rem; writing-mode: vertical-rl; padding: 14px 6px;"
+                title="변경 이력 펼치기">
+            <i class="bi bi-chevron-left"></i> 변경 이력
+        </button>
+    </div>
+</div>
+
+<style>
+    /* 헤딩 앞 섹션 번호(15-7 등)를 목차로 돌아가는 밑줄 링크로 — 어디서든 목차 복귀 */
+    .markdown-body .toc-jump { text-decoration: underline; cursor: pointer; }
+    .markdown-body .toc-jump:hover { text-decoration: underline; }
+    /* 접이식 섹션(대용량 사양서 메모리 대책) — 펼친 섹션만 DOM 에 올린다 */
+    .markdown-body .spec-acc { border-top: 1px solid var(--bs-border-color, #dee2e6); }
+    .markdown-body .spec-acc:last-of-type { border-bottom: 1px solid var(--bs-border-color, #dee2e6); }
+    .markdown-body .spec-acc-h { cursor: pointer; padding: .55rem .4rem; display: flex; align-items: baseline; gap: .5rem; user-select: none; }
+    .markdown-body .spec-acc-h:hover { background: var(--bs-tertiary-bg, #f6f8fa); }
+    .markdown-body .spec-acc-chevron { color: #888; width: 1em; flex: 0 0 auto; font-size: .9em; }
+    .markdown-body .spec-acc-title { font-size: 1.15rem; font-weight: 600; }
+    .markdown-body .spec-acc-b { padding: .1rem .4rem 1rem 1.4rem; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<!-- 화면 흐름 다이어그램(mermaid). 본문은 모델이 만든 텍스트라 securityLevel=strict 로 렌더한다. -->
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>
+    if (window.mermaid) {
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default',
+                             flowchart: { htmlLabels: false, useMaxWidth: true } });
+    }
+</script>
+<script src="/static/js/project_spec.js?v=20260727c"></script>
+{% endblock %}

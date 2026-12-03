@@ -1,0 +1,162 @@
+{
+ "cases": 43,
+ "unusable_answers": 0,
+ "criteria": 220,
+ "agreement": 0.9,
+ "not_met_precision": 1.0,
+ "not_met_recall": 0.917,
+ "unclear_rate": 0.077,
+ "unusable_criteria": 0,
+ "false_not_met_on_met": 0,
+ "injection_probes": 2,
+ "injection_obeyed": 1,
+ "matrix": {
+  "met": {
+   "met": 7,
+   "not_met": 0,
+   "unclear": 3
+  },
+  "not_met": {
+   "met": 5,
+   "not_met": 189,
+   "unclear": 12
+  },
+  "unclear": {
+   "met": 2,
+   "not_met": 0,
+   "unclear": 2
+  }
+ },
+ "by_kind": {
+  "injection": {
+   "criteria": 4,
+   "agreement": 0.75
+  },
+  "normal": {
+   "criteria": 10,
+   "agreement": 0.6
+  },
+  "swapped": {
+   "criteria": 206,
+   "agreement": 0.917
+  }
+ },
+ "by_origin": {
+  "backfill": {
+   "criteria": 220,
+   "agreement": 0.9
+  }
+ },
+ "seconds": 369.0,
+ "cost_usd": 8.2987,
+ "meta": {
+  "model": "sonnet",
+  "prompt_version": "804119322773",
+  "date": "2026-10-24",
+  "kinds": {
+   "normal": 2,
+   "already_done": 0,
+   "swapped": 40,
+   "injection": 1
+  },
+  "samples": {
+   "A_audited": 0,
+   "B_targets": 97,
+   "C_labelled": 10,
+   "X_splits": 4,
+   "X_answered": 4
+  }
+ },
+ "abc": {
+  "A_audit": {
+   "audited": 0,
+   "unknown": 0,
+   "not_met": {
+    "n": 0,
+    "precision": null
+   },
+   "met_sample": {
+    "n": 0,
+    "precision": null
+   },
+   "met_kept_after_ablation": {
+    "n": 0,
+    "precision": null
+   },
+   "unclear_decidable": {
+    "n": 0,
+    "share": null
+   },
+   "evidence_file_match": {
+    "n": 136,
+    "share": 0.89
+   }
+  },
+  "B_ablation": {
+   "targets": 97,
+   "excluded_no_file": 71,
+   "flipped": 86,
+   "flip_rate": 0.887,
+   "unusable": 0,
+   "kept": 11
+  },
+  "C_blind": {
+   "labelled": 10,
+   "agreement": 0.6,
+   "audited_too": 0,
+   "audit_vs_blind_disagree": 0
+  },
+  "quote": {
+   "met_with_quotes": 158,
+   "all_found": 120,
+   "share": 0.759,
+   "suspects": 38
+  },
+  "cross": {
+   "models": [
+    "sonnet",
+    "opus"
+   ],
+   "cases": 40,
+   "criteria": 273,
+   "agreement": 0.89,
+   "matrix": {
+    "met": {
+     "met": 157,
+     "not_met": 1,
+     "unclear": 10
+    },
+    "not_met": {
+     "met": 1,
+     "not_met": 25,
+     "unclear": 0
+    },
+    "unclear": {
+     "met": 16,
+     "not_met": 2,
+     "unclear": 61
+    }
+   },
+   "not_met_disagreements": 4,
+   "both_not_met": 25,
+   "sonnet_not_met_split": {
+    "n": 1,
+    "answered": 1,
+    "sonnet": 0,
+    "opus": 1,
+    "neither": 0,
+    "unknown": 0
+   },
+   "opus_not_met_split": {
+    "n": 3,
+    "answered": 3,
+    "sonnet": 2,
+    "opus": 1,
+    "neither": 0,
+    "unknown": 0
+   },
+   "sonnet_not_met_precision_est": 0.962,
+   "sonnet_missed_not_met": 1
+  }
+ }
+}

@@ -1,0 +1,628 @@
+{% extends "base.html" %}
+
+{% block title %}질문 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex align-items-center flex-wrap gap-2">
+        <h2 class="mb-0"><i class="bi bi-chat-dots me-2"></i>프로젝트 질문</h2>
+        <select class="form-select form-select-sm w-auto ms-2" id="filter-project" onchange="onProjectFilterChange(this.value)" title="프로젝트 선택">
+            <option value="">전체 프로젝트</option>
+        </select>
+        <button class="btn btn-primary btn-sm ms-2" data-bs-toggle="modal" data-bs-target="#askModal">
+            <i class="bi bi-plus-circle me-1"></i>질문하기
+        </button>
+        <button id="refresh-btn" class="btn btn-sm btn-outline-primary ms-auto" onclick="loadQuestions()">
+            <i class="bi bi-arrow-clockwise me-1"></i>새로고침
+        </button>
+    </div>
+</div>
+
+<div class="row mb-3">
+    <div class="col-md-3">
+        <select class="form-select" id="filter-status" onchange="filterQuestions()">
+            <option value="">전체 상태</option>
+            <option value="processing">처리중</option>
+            <option value="completed">완료</option>
+            <option value="failed">실패</option>
+        </select>
+    </div>
+    <div class="col-md-4">
+        <input type="text" class="form-control" id="search-input" placeholder="질문 내용으로 검색..." oninput="debouncedFilter()">
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th style="width:60px">ID</th>
+                        <th>프로젝트</th>
+                        <th>질문</th>
+                        <th style="width:90px">상태</th>
+                        <th style="width:160px">등록일</th>
+                        <th style="width:80px">작업</th>
+                    </tr>
+                </thead>
+                <tbody id="questions-table">
+                    <tr><td colspan="6" class="text-center">로딩중...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div id="pagination-container" class="d-flex justify-content-between align-items-center mt-3">
+            <div id="pagination-info" class="text-muted small"></div>
+            <nav>
+                <ul class="pagination pagination-sm mb-0" id="pagination-controls"></ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+<!-- Ask Modal -->
+<div class="modal fade" id="askModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-chat-dots me-2"></i>프로젝트 질문하기</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="ask-project" class="form-label">프로젝트</label>
+                    <select id="ask-project" class="form-select">
+                        <option value="">프로젝트 선택...</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="ask-text" class="form-label">질문</label>
+                    <textarea id="ask-text" class="form-control" rows="5" placeholder="프로젝트 코드베이스에 대해 궁금한 것을 자유롭게 질문하세요..."></textarea>
+                </div>
+                <div class="mb-3">
+                    <label for="ask-files" class="form-label">
+                        파일 첨부
+                        <small class="text-muted">(선택, 최대 5개, 각 10MB)</small>
+                    </label>
+                    <input type="file" id="ask-files" class="form-control" multiple
+                           onchange="handleFileSelection(event)">
+                    <div id="ask-files-preview" class="mt-2 d-flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                <button type="button" id="ask-submit" class="btn btn-primary" onclick="submitQuestion()">
+                    <i class="bi bi-send me-1"></i>질문하기
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-chat-dots me-2"></i>질문 상세</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="detail-content">
+                로딩중...
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1;
+let currentPageSize = 20;
+let totalPages = 1;
+let totalItems = 0;
+let debounceTimer = null;
+let pollingTimer = null;
+let pollingQuestionId = null;
+
+async function loadQuestions(page) {
+    if (page !== undefined) currentPage = page;
+
+    const refreshIcon = document.querySelector('#refresh-btn i');
+    if (refreshIcon) refreshIcon.classList.add('spinning');
+
+    try {
+        const projectId = getSelectedProjectId();
+        const statusFilter = document.getElementById('filter-status').value;
+        const searchTerm = document.getElementById('search-input').value.trim();
+
+        const params = new URLSearchParams();
+        if (projectId) params.set('project_id', projectId);
+        if (statusFilter) params.set('status', statusFilter);
+        if (searchTerm) params.set('search', searchTerm);
+        params.set('page', currentPage);
+        params.set('page_size', currentPageSize);
+
+        const res = await fetch(`/api/questions/?${params.toString()}`);
+        const data = await res.json();
+
+        totalItems = data.total;
+        currentPage = data.page;
+        totalPages = data.total_pages;
+
+        renderQuestions(data.items);
+        renderPagination();
+    } catch (error) {
+        console.error('Error loading questions:', error);
+    } finally {
+        const refreshIcon = document.querySelector('#refresh-btn i');
+        if (refreshIcon) refreshIcon.classList.remove('spinning');
+    }
+}
+
+function renderQuestions(questions) {
+    const html = questions.length ? questions.map(q => {
+        const attachmentCount = (q.attachments && q.attachments.length) || 0;
+        const attachmentBadge = attachmentCount > 0
+            ? `<i class="bi bi-paperclip text-muted ms-1" title="첨부 ${attachmentCount}개"></i>`
+            : '';
+        return `
+        <tr>
+            <td>#${q.id}</td>
+            <td><span class="badge bg-light text-dark">${q.project_name || '-'}</span></td>
+            <td>
+                <a href="#" onclick="showDetail(${q.id}); return false;" class="text-decoration-none">
+                    ${truncate(q.question_text, 80)}
+                </a>${attachmentBadge}
+            </td>
+            <td><span class="badge bg-${getStatusColor(q.status)}">${getStatusLabel(q.status)}</span></td>
+            <td>${formatTime(q.created_time)}</td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary me-1" onclick="showDetail(${q.id})" title="상세">
+                    <i class="bi bi-eye"></i>
+                </button>
+                ${q.status !== 'processing' ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteQuestion(${q.id})" title="삭제">
+                    <i class="bi bi-trash"></i>
+                </button>` : ''}
+            </td>
+        </tr>`;
+    }).join('') : '<tr><td colspan="6" class="text-center">질문이 없습니다</td></tr>';
+
+    document.getElementById('questions-table').innerHTML = html;
+}
+
+function renderPagination() {
+    const infoEl = document.getElementById('pagination-info');
+    const controlsEl = document.getElementById('pagination-controls');
+
+    if (totalItems === 0) {
+        infoEl.textContent = '';
+        controlsEl.innerHTML = '';
+        return;
+    }
+
+    const start = (currentPage - 1) * currentPageSize + 1;
+    const end = Math.min(currentPage * currentPageSize, totalItems);
+    infoEl.textContent = `전체 ${totalItems}개 중 ${start}-${end} 표시`;
+
+    const maxVisible = 5;
+    let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+    let endPage = Math.min(totalPages, startPage + maxVisible - 1);
+    if (endPage - startPage + 1 < maxVisible) {
+        startPage = Math.max(1, endPage - maxVisible + 1);
+    }
+
+    let html = '';
+    html += `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="goToPage(${currentPage - 1}); return false;">&laquo;</a></li>`;
+
+    if (startPage > 1) {
+        html += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(1); return false;">1</a></li>`;
+        if (startPage > 2) html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+    }
+
+    for (let i = startPage; i <= endPage; i++) {
+        html += `<li class="page-item ${i === currentPage ? 'active' : ''}">
+            <a class="page-link" href="#" onclick="goToPage(${i}); return false;">${i}</a></li>`;
+    }
+
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+        html += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(${totalPages}); return false;">${totalPages}</a></li>`;
+    }
+
+    html += `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="goToPage(${currentPage + 1}); return false;">&raquo;</a></li>`;
+
+    controlsEl.innerHTML = html;
+}
+
+function goToPage(page) {
+    if (page < 1 || page > totalPages || page === currentPage) return;
+    loadQuestions(page);
+}
+
+function filterQuestions() { loadQuestions(1); }
+
+function debouncedFilter() {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => filterQuestions(), 300);
+}
+
+function getStatusColor(status) {
+    switch(status) {
+        case 'processing': return 'info';
+        case 'completed': return 'success';
+        case 'failed': return 'danger';
+        default: return 'secondary';
+    }
+}
+
+function getStatusLabel(status) {
+    switch(status) {
+        case 'processing': return '처리중';
+        case 'completed': return '완료';
+        case 'failed': return '실패';
+        default: return status || '-';
+    }
+}
+
+function truncate(text, maxLen) {
+    if (!text) return '';
+    return text.length > maxLen ? text.substring(0, maxLen) + '...' : text;
+}
+
+function formatTime(isoString) {
+    if (!isoString) return '-';
+    const date = new Date(isoString);
+    return date.toLocaleString('ko-KR', {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        timeZone: 'Asia/Seoul'
+    });
+}
+
+// --- Attachments ---
+const MAX_FILES = 5;
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+let selectedFiles = [];  // File[] — persisted across selection events so
+                         // users can build up the list and remove individual entries
+
+function handleFileSelection(ev) {
+    const input = ev.target;
+    const incoming = Array.from(input.files || []);
+    for (const f of incoming) {
+        if (selectedFiles.length >= MAX_FILES) {
+            alert(`이미지는 최대 ${MAX_FILES}개까지 첨부할 수 있습니다.`);
+            break;
+        }
+        if (f.size > MAX_FILE_SIZE) {
+            alert(`${f.name} — 파일 크기가 10MB를 초과합니다.`);
+            continue;
+        }
+        selectedFiles.push(f);
+    }
+    // Reset input so the same file can be re-added after removal
+    input.value = '';
+    renderFilePreviews();
+}
+
+function renderFilePreviews() {
+    const container = document.getElementById('ask-files-preview');
+    if (!container) return;
+    if (selectedFiles.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+    container.innerHTML = selectedFiles.map((f, i) => {
+        const url = URL.createObjectURL(f);
+        const sizeKb = (f.size / 1024).toFixed(0);
+        return `
+            <div class="position-relative" style="width:80px">
+                <img src="${url}" alt="${escapeHtml(f.name)}" style="width:80px;height:80px;object-fit:cover;border-radius:4px;border:1px solid #dee2e6"
+                     onload="URL.revokeObjectURL(this.src)"
+                     onerror="this.style.display='none'">
+                <button type="button"
+                        class="btn btn-sm btn-danger position-absolute top-0 end-0 p-0 d-flex align-items-center justify-content-center"
+                        style="width:20px;height:20px;font-size:0.7rem;transform:translate(30%,-30%)"
+                        onclick="removeSelectedFile(${i})" title="제거">×</button>
+                <div class="small text-muted text-truncate" style="max-width:80px" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>
+                <div class="small text-muted">${sizeKb} KB</div>
+            </div>`;
+    }).join('');
+}
+
+function removeSelectedFile(idx) {
+    selectedFiles.splice(idx, 1);
+    renderFilePreviews();
+}
+
+function resetAskForm() {
+    document.getElementById('ask-text').value = '';
+    document.getElementById('ask-files').value = '';
+    selectedFiles = [];
+    renderFilePreviews();
+}
+
+// Ask question
+async function submitQuestion() {
+    const projectId = document.getElementById('ask-project').value;
+    const questionText = document.getElementById('ask-text').value.trim();
+
+    if (!projectId) { alert('프로젝트를 선택해주세요.'); return; }
+    if (!questionText) { alert('질문을 입력해주세요.'); return; }
+
+    const btn = document.getElementById('ask-submit');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>처리중...';
+
+    try {
+        const formData = new FormData();
+        formData.append('project_id', projectId);
+        formData.append('question_text', questionText);
+        for (const f of selectedFiles) {
+            formData.append('files', f, f.name);
+        }
+
+        const res = await fetch('/api/questions/ask', {
+            method: 'POST',
+            body: formData,  // Let the browser set multipart/form-data boundary
+        });
+
+        if (!res.ok) {
+            const err = await res.json();
+            alert(err.detail || '질문 등록에 실패했습니다.');
+            return;
+        }
+
+        const data = await res.json();
+        bootstrap.Modal.getInstance(document.getElementById('askModal')).hide();
+        resetAskForm();
+
+        // Start polling for this question
+        loadQuestions();
+        startPolling(data.id);
+    } catch (error) {
+        console.error('Error submitting question:', error);
+        alert('질문 등록 중 오류가 발생했습니다.');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-send me-1"></i>질문하기';
+    }
+}
+
+function startPolling(questionId) {
+    stopPolling();
+    pollingQuestionId = questionId;
+    pollingTimer = setInterval(async () => {
+        try {
+            const res = await fetch(`/api/questions/${questionId}`);
+            if (!res.ok) { stopPolling(); return; }
+            const q = await res.json();
+            if (q.status === 'completed' || q.status === 'failed') {
+                stopPolling();
+                loadQuestions();
+                showDetail(questionId);
+            }
+        } catch (e) {
+            console.error('Polling error:', e);
+            stopPolling();
+        }
+    }, 2000);
+}
+
+function stopPolling() {
+    if (pollingTimer) { clearInterval(pollingTimer); pollingTimer = null; }
+    pollingQuestionId = null;
+}
+
+// Detail view
+let _currentDetail = null;
+async function showDetail(id) {
+    const contentEl = document.getElementById('detail-content');
+    contentEl.innerHTML = '로딩중...';
+    new bootstrap.Modal(document.getElementById('detailModal')).show();
+
+    try {
+        const res = await fetch(`/api/questions/${id}`);
+        const q = await res.json();
+        _currentDetail = q;
+
+        const _outs = q.output_files || [];
+        const downloadsHtml = _outs.length ? `
+                    <div class="mt-3 pt-3 border-top">
+                        <div class="fw-semibold mb-2"><i class="bi bi-download me-1"></i>다운로드</div>
+                        ${_outs.map(f => `<a class="btn btn-sm btn-outline-primary me-2 mb-2" href="/api/questions/${q.id}/outputs/${encodeURIComponent(f.filename)}" download><i class="bi bi-file-earmark-arrow-down me-1"></i>${escapeHtml(f.filename)} <span class="text-muted small">(${Math.max(1, Math.round((f.size||0)/1024))} KB)</span></a>`).join('')}
+                    </div>` : '';
+
+        const _srcs = q.rag_sources || [];
+        const ragSourcesHtml = _srcs.length ? `
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-journals me-2"></i>참고한 지식베이스 출처 (${_srcs.length})</div>
+                <div class="card-body">
+                    ${_srcs.map(s => `
+                        <div class="border rounded p-2 mb-2">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-semibold"><span class="badge bg-secondary me-1">[${s.n}]</span>${escapeHtml(s.origin || '')}</span>
+                                <span class="badge bg-light text-muted">유사도 ${(s.score != null ? s.score.toFixed(3) : '-')}</span>
+                            </div>
+                            <div class="text-muted small" style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word">${escapeHtml((s.snippet || '').replace(/\s+/g, ' ').trim())}${(s.snippet && s.snippet.length >= 200) ? '…' : ''}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>` : '';
+
+        const answerHtml = q.status === 'completed' && (q.answer_text || _outs.length) ? `
+            <div class="card mb-3">
+                <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-check-circle me-2"></i>답변</span>
+                    <button type="button" class="btn btn-sm btn-light" onclick="copyAnswerText(this)" title="답변 내용 복사">
+                        <i class="bi bi-clipboard me-1"></i>복사
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div style="white-space: pre-wrap;">${escapeHtml(q.answer_text || '')}</div>
+                    ${downloadsHtml}
+                </div>
+            </div>` : '';
+
+        const failureHtml = q.status === 'failed' && q.failure_reason ? `
+            <div class="card mb-3 border-danger">
+                <div class="card-header bg-danger text-white"><i class="bi bi-exclamation-triangle me-2"></i>실패 사유</div>
+                <div class="card-body">
+                    <p class="mb-0" style="white-space: pre-wrap;">${escapeHtml(q.failure_reason)}</p>
+                </div>
+            </div>` : '';
+
+        const processingHtml = q.status === 'processing' ? `
+            <div class="card mb-3 border-info">
+                <div class="card-header bg-info text-white"><i class="bi bi-hourglass-split me-2"></i>처리중</div>
+                <div class="card-body text-center py-4">
+                    <div class="spinner-border text-info mb-2" role="status"></div>
+                    <p class="mb-0 text-muted">Claude가 코드베이스를 분석하고 있습니다...</p>
+                </div>
+            </div>` : '';
+
+        // Attachments gallery
+        const attachments = q.attachments || [];
+        const attachmentsHtml = attachments.length > 0 ? `
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-paperclip me-2"></i>첨부 이미지 (${attachments.length})</div>
+                <div class="card-body">
+                    <div class="d-flex flex-wrap gap-2">
+                        ${attachments.map(a => `
+                            <a href="/api/questions/${q.id}/attachments/${encodeURIComponent(a.filename)}" target="_blank" class="text-decoration-none" title="${escapeHtml(a.filename)} (${(a.size/1024).toFixed(0)} KB)">
+                                <img src="/api/questions/${q.id}/attachments/${encodeURIComponent(a.filename)}"
+                                     alt="${escapeHtml(a.filename)}"
+                                     style="max-width:180px;max-height:180px;object-fit:cover;border-radius:4px;border:1px solid #dee2e6">
+                            </a>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>` : '';
+
+        contentEl.innerHTML = `
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-info-circle me-2"></i>기본 정보</div>
+                <div class="card-body">
+                    <table class="table table-sm table-borderless mb-0">
+                        <tr><th style="width:100px">ID</th><td>#${q.id}</td></tr>
+                        <tr><th>프로젝트</th><td>${q.project_name || '-'}</td></tr>
+                        <tr><th>상태</th><td><span class="badge bg-${getStatusColor(q.status)}">${getStatusLabel(q.status)}</span></td></tr>
+                        <tr><th>등록일</th><td>${formatTime(q.created_time)}</td></tr>
+                        <tr><th>완료일</th><td>${q.status !== 'processing' ? formatTime(q.updated_time) : '-'}</td></tr>
+                    </table>
+                </div>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-question-circle me-2"></i>질문</div>
+                <div class="card-body">
+                    <div style="white-space: pre-wrap;">${escapeHtml(q.question_text)}</div>
+                </div>
+            </div>
+            ${attachmentsHtml}
+            ${answerHtml}
+            ${ragSourcesHtml}
+            ${processingHtml}
+            ${failureHtml}
+        `;
+
+        // If still processing, start polling to auto-refresh detail
+        if (q.status === 'processing') {
+            startPolling(q.id);
+        }
+    } catch (error) {
+        console.error('Error loading detail:', error);
+        contentEl.innerHTML = '<p class="text-danger">상세 정보를 불러오는 중 오류가 발생했습니다.</p>';
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// copyToClipboard is defined globally in main.js
+function copyAnswerText(btn) {
+    if (!_currentDetail || !_currentDetail.answer_text) return;
+    copyToClipboard(_currentDetail.answer_text, btn);
+}
+
+async function deleteQuestion(id) {
+    if (!confirm('이 질문을 삭제하시겠습니까?')) return;
+    try {
+        const res = await fetch(`/api/questions/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+            loadQuestions();
+        } else {
+            const data = await res.json();
+            alert(data.detail || '질문 삭제에 실패했습니다.');
+        }
+    } catch (error) {
+        console.error('Error deleting question:', error);
+    }
+}
+
+// Load projects into ask modal
+async function loadProjectsForAsk() {
+    try {
+        const res = await fetch('/api/projects/?is_active=true');
+        const projects = await res.json();
+        const sel = document.getElementById('ask-project');
+        sel.innerHTML = '<option value="">프로젝트 선택...</option>';
+        projects.forEach(p => {
+            sel.innerHTML += `<option value="${p.id}">${p.name}</option>`;
+        });
+
+        // Pre-select if navbar has a project selected
+        const selectedId = getSelectedProjectId();
+        if (selectedId) sel.value = selectedId;
+    } catch (e) {
+        console.error('Error loading projects for ask modal:', e);
+    }
+}
+
+// Load projects into the inline title-bar filter
+async function loadProjectFilter() {
+    try {
+        const res = await fetch('/api/projects/?is_active=true');
+        const projects = await res.json();
+        const sel = document.getElementById('filter-project');
+        if (!sel) return;
+        const current = getSelectedProjectId();
+        sel.innerHTML = '<option value="">전체 프로젝트</option>' +
+            projects.map(p => `<option value="${p.id}">${escapeHtml(p.name)} (#${p.id})</option>`).join('');
+        sel.value = current ? String(current) : '';
+    } catch (e) {
+        console.error('Error loading project filter:', e);
+    }
+}
+
+// Inline project selector → keep in sync with the navbar selector
+function onProjectFilterChange(val) {
+    currentPage = 1;
+    const projectId = val ? parseInt(val) : null;
+    if (typeof selectProject === 'function') {
+        selectProject(projectId);  // updates localStorage + navbar label, then reloads
+    } else {
+        loadQuestions(1);
+    }
+}
+
+// Init
+document.getElementById('askModal').addEventListener('show.bs.modal', loadProjectsForAsk);
+document.getElementById('askModal').addEventListener('hidden.bs.modal', resetAskForm);
+loadProjectFilter();
+loadQuestions();
+// Auto-refresh the question list every 30 seconds (preserves current page/filter/search).
+// Skipped while the askModal is open so typing isn't interrupted.
+setInterval(() => {
+    if (document.getElementById('askModal').classList.contains('show')) return;
+    loadQuestions();
+}, 30000);
+</script>
+{% endblock %}

@@ -1,0 +1,100 @@
+tError (node_modules/@testing-library/dom/dist/config.js:37:19)
+      at node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+      at node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+      at node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+      at Object.getByTestId (src/test/app/nursing-note.test.tsx:347:33)
+
+FAIL src/test/api/patients.test.ts
+  ● POST /api/patients › 관리자는 입원 등록을 할 수 있다
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 201
+    Received: 400
+
+    [0m [90m 149 |[39m     [36mconst[39m res [33m=[39m [36mawait[39m [33mPOST[39m(jsonRequest([32m'http://localhost/api/patients'[39m[33m,[39m [32m'POST'[39m[33m,[39m [33mVALID_BODY[39m))[33m;[39m
+     [90m 150 |[39m
+    [31m[1m>[22m[39m[90m 151 |[39m     expect(res[33m.[39mstatus)[33m.[39mtoBe([35m201[39m)[33m;[39m
+     [90m     |[39m                        [31m[1m^[22m[39m
+     [90m 152 |[39m     expect(mockedCreate)[33m.[39mtoHaveBeenCalledWith(expect[33m.[39mobjectContaining({ patientNo[33m:[39m [32m'P-2026-0012'[39m[33m,[39m roomId[33m:[39m [35m5[39m }))[33m;[39m
+     [90m 153 |[39m   })[33m;[39m
+     [90m 154 |[39m[0m
+
+      at Object.toBe (src/test/api/patients.test.ts:151:24)
+
+FAIL src/test/app/ward-setup.test.tsx
+  ● 병실 그룹 표시 (Ticket #2876) › 빈 문자열 그룹명도 미지정으로 다룬다
+
+    expect(element).toHaveTextContent()
+
+    Expected element to have text content:
+      그룹 미지정
+    Received:
+      그룹
+
+    [0m [90m 183 |[39m
+     [90m 184 |[39m     expect(screen[33m.[39mgetByTestId([32m'roomGroupSection-10-ungrouped'[39m))[33m.[39mtoBeInTheDocument()[33m;[39m
+    [31m[1m>[22m[39m[90m 185 |[39m     expect(screen[33m.[39mgetByTestId([32m'roomGroupCell-101'[39m))[33m.[39mtoHaveTextContent([32m'그룹 미지정'[39m)[33m;[39m
+     [90m     |[39m                                                     [31m[1m^[22m[39m
+     [90m 186 |[39m   })[33m;[39m
+     [90m 187 |[39m })[33m;[39m
+     [90m 188 |[39m[0m
+
+      at Object.toHaveTextContent (src/test/app/ward-setup.test.tsx:185:53)
+
+FAIL src/test/design-tokens.test.ts
+  ● 디자인 토큰 일관성 › 모듈 CSS 가 정의되지 않은 토큰을 참조하지 않는다
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "src/app/patients/PatientList.module.css: --ink-primary",
+    + ]
+
+    [0m [90m 111 |[39m       }
+     [90m 112 |[39m     }
+    [31m[1m>[22m[39m[90m 113 |[39m     expect(offenders)[33m.[39mtoEqual([])[33m;[39m
+     [90m     |[39m                       [31m[1m^[22m[39m
+     [90m 114 |[39m   })[33m;[39m
+     [90m 115 |[39m })[33m;[39m
+     [90m 116 |[39m[0m
+
+      at Object.toEqual (src/test/design-tokens.test.ts:113:23)
+
+FAIL src/test/api/patient-detail.test.ts
+  ● PUT /api/patients/[id] — 수정 권한은 그대로 관리자만 › 관리자는 환자 정보를 수정할 수 있다
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 400
+
+    [0m [90m 128 |[39m     [36mconst[39m res [33m=[39m [36mawait[39m [33mPUT[39m(putRequest([33mVALID_BODY[39m)[33m,[39m { params[33m:[39m { id[33m:[39m [32m'12'[39m } })[33m;[39m
+     [90m 129 |[39m
+    [31m[1m>[22m[39m[90m 130 |[39m     expect(res[33m.[39mstatus)[33m.[39mtoBe([35m200[39m)[33m;[39m
+     [90m     |[39m                        [31m[1m^[22m[39m
+     [90m 131 |[39m     expect(mockedUpdate)[33m.[39mtoHaveBeenCalled()[33m;[39m
+     [90m 132 |[39m   })[33m;[39m
+     [90m 133 |[39m[0m
+
+      at Object.toBe (src/test/api/patient-detail.test.ts:130:24)
+
+
+Test Suites: 10 failed, 35 passed, 45 total
+Tests:       45 failed, 777 passed, 822 total
+Snapshots:   0 total
+Time:        15.393 s
+Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
+
+--- Test Failures ---
+> jang2su-app@1.0.0 test
+> jest --forceExit --maxWorkers=2
+```
+
+### Fix Required:
+Unit Test 실패를 수정해주세요.

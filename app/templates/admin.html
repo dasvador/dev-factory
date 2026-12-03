@@ -1,0 +1,537 @@
+{% extends "base.html" %}
+
+{% block title %}관리자 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="bi bi-shield-lock me-2"></i>관리자 제어판</h2>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <i class="bi bi-pause-circle me-2"></i>실행기 잠금
+            </div>
+            <div class="card-body">
+                <p class="text-muted">백그라운드 프로세스 실행 제어</p>
+
+                <div class="mb-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="lock-ticket-executor" onchange="toggleLock('ticket_executor')">
+                        <label class="form-check-label" for="lock-ticket-executor">
+                            <strong>티켓 실행기</strong>
+                            <small class="text-muted d-block">대기 중인 티켓을 처리하고 실행합니다</small>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="lock-log-monitor" onchange="toggleLock('log_monitor')">
+                        <label class="form-check-label" for="lock-log-monitor">
+                            <strong>로그 모니터</strong>
+                            <small class="text-muted d-block">애플리케이션 로그에서 이슈를 모니터링합니다</small>
+                        </label>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <i class="bi bi-terminal me-2"></i>수동 실행
+            </div>
+            <div class="card-body">
+                <p class="text-muted">실행기를 수동으로 트리거합니다</p>
+                <div class="btn-group" role="group">
+                    <button class="btn btn-outline-primary" onclick="triggerExecutor('ticket')">
+                        <i class="bi bi-play-fill me-1"></i>티켓 실행기
+                    </button>
+                    <button class="btn btn-outline-primary" onclick="triggerExecutor('log')">
+                        <i class="bi bi-play-fill me-1"></i>로그 모니터
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <i class="bi bi-gear me-2"></i>티켓 실행기 설정
+            </div>
+            <div class="card-body py-2">
+                <div class="row align-items-center py-1">
+                    <div class="col-5">
+                        <span class="small"><i class="bi bi-layers me-1"></i>최대 동시 실행 수</span>
+                        <small class="text-muted ms-1" id="max-executors-display">-</small>
+                    </div>
+                    <div class="col-7">
+                        <div class="input-group input-group-sm">
+                            <input type="number" class="form-control" id="max-executors" min="1" placeholder="최대">
+                            <span class="input-group-text">개</span>
+                            <button class="btn btn-outline-primary" onclick="updateMaxExecutors()">
+                                <i class="bi bi-check"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="row align-items-center py-1">
+                    <div class="col-5">
+                        <span class="small"><i class="bi bi-hourglass-split me-1"></i>AI 타임아웃</span>
+                        <small class="text-muted ms-1" id="ai-timeout-display">-</small>
+                    </div>
+                    <div class="col-7">
+                        <div class="input-group input-group-sm">
+                            <input type="number" class="form-control" id="ai-timeout" min="60" placeholder="초">
+                            <span class="input-group-text">초</span>
+                            <button class="btn btn-outline-primary" onclick="updateAiTimeout()">
+                                <i class="bi bi-check"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <i class="bi bi-clock-history me-2"></i>스케줄러 상태
+            </div>
+            <div class="card-body" id="scheduler-info">
+                로딩중...
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-funnel me-2"></i>로그 모니터 무시 지침</span>
+                <button class="btn btn-sm btn-outline-primary" onclick="showAddPatternModal()">
+                    <i class="bi bi-plus me-1"></i>지침 추가
+                </button>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">로그 모니터가 AI 분석 시 참고할 무시 지침을 설정합니다. AI가 로그를 분석할 때 이 지침들을 참고하여 해당 항목은 버그로 등록하지 않습니다.</p>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover" id="ignore-patterns-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 40%">무시 지침</th>
+                                <th style="width: 30%">설명</th>
+                                <th style="width: 15%">상태</th>
+                                <th style="width: 15%">작업</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ignore-patterns-body">
+                            <tr><td colspan="4" class="text-center">로딩중...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Pattern Modal -->
+<div class="modal fade" id="patternModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="patternModalTitle">무시 지침 추가</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="pattern-id">
+                <div class="mb-3">
+                    <label class="form-label">무시 지침 <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="pattern-text" rows="3" placeholder="예: Flutter 빌드 시 발생하는 deprecated API 경고는 무시해도 됨"></textarea>
+                    <small class="text-muted">AI가 로그 분석 시 참고할 지침 (자연어로 작성)</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">설명 (메모)</label>
+                    <textarea class="form-control" id="pattern-description" rows="2" placeholder="관리용 메모 (선택사항)"></textarea>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="pattern-active" checked>
+                    <label class="form-check-label" for="pattern-active">활성화</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-primary" onclick="savePattern()">저장</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadLocks() {
+    try {
+        const res = await fetch('/api/admin/locks');
+        const locks = await res.json();
+
+        locks.forEach(lock => {
+            const checkbox = document.getElementById(`lock-${lock.executor_type.replace('_', '-')}`);
+            if (checkbox) {
+                checkbox.checked = lock.is_locked;
+            }
+        });
+    } catch (error) {
+        console.error('Error loading locks:', error);
+    }
+}
+
+async function toggleLock(executorType) {
+    const checkbox = document.getElementById(`lock-${executorType.replace('_', '-')}`);
+    const isLocked = checkbox.checked;
+
+    try {
+        const res = await fetch('/api/admin/locks', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                executor_type: executorType,
+                is_locked: isLocked,
+                locked_reason: isLocked ? 'Manually locked via Admin UI' : null
+            })
+        });
+
+        if (!res.ok) {
+            alert('잠금 업데이트 실패');
+            checkbox.checked = !isLocked;
+        }
+    } catch (error) {
+        console.error('Error toggling lock:', error);
+        checkbox.checked = !isLocked;
+    }
+}
+
+function formatInterval(seconds) {
+    if (seconds >= 3600) {
+        const hours = Math.floor(seconds / 3600);
+        const mins = Math.floor((seconds % 3600) / 60);
+        return mins > 0 ? `${hours}시간 ${mins}분` : `${hours}시간`;
+    } else if (seconds >= 60) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return secs > 0 ? `${mins}분 ${secs}초` : `${mins}분`;
+    }
+    return `${seconds}초`;
+}
+
+async function loadSchedulerStatus() {
+    try {
+        const res = await fetch('/api/scheduler/status');
+        const status = await res.json();
+
+        const intervalMap = {
+            'ticket_executor': status.intervals?.ticket_executor,
+            'log_monitor': status.intervals?.log_monitor
+        };
+
+        const html = `
+            <p><strong>상태:</strong> <span class="badge bg-${status.running ? 'success' : 'danger'}">${status.running ? '실행중' : '중지됨'}</span></p>
+            <h6>예약된 작업</h6>
+            <ul class="list-group list-group-flush">
+                ${status.jobs.map(j => {
+                    const interval = intervalMap[j.id];
+                    const intervalText = interval ? `<small class="text-muted">(${formatInterval(interval)})</small>` : '';
+                    return `
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>${j.name} ${intervalText}</span>
+                        <small class="text-muted">${j.next_run_time ? '다음: ' + new Date(j.next_run_time).toLocaleString() : '예약 안됨'}</small>
+                    </li>
+                `}).join('')}
+            </ul>
+        `;
+
+        document.getElementById('scheduler-info').innerHTML = html;
+    } catch (error) {
+        console.error('Error loading scheduler status:', error);
+        document.getElementById('scheduler-info').innerHTML = '<p class="text-danger">스케줄러 상태 로딩 오류</p>';
+    }
+}
+
+async function triggerExecutor(type) {
+    try {
+        const res = await fetch(`/api/scheduler/trigger/${type}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            alert(data.message);
+            loadSchedulerStatus();
+        } else {
+            alert(data.message || '실행기 트리거 실패');
+        }
+    } catch (error) {
+        console.error('Error triggering executor:', error);
+        alert('실행기 트리거 오류');
+    }
+}
+
+async function loadExecutorSettings() {
+    try {
+        const res = await fetch('/api/scheduler/status');
+        const data = await res.json();
+
+        if (data.executors) {
+            document.getElementById('max-executors').value = data.executors.max_concurrent;
+            document.getElementById('max-executors-display').textContent = `현재: ${data.executors.max_concurrent}개`;
+            document.getElementById('active-executors-display').textContent = data.executors.active_count;
+        }
+    } catch (error) {
+        console.error('Error loading executor settings:', error);
+    }
+}
+
+async function updateMaxExecutors() {
+    const maxExecutors = parseInt(document.getElementById('max-executors').value);
+
+    if (!maxExecutors || maxExecutors < 1) {
+        alert('최대 실행기 수는 1 이상이어야 합니다');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/scheduler/max-executors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ max_executors: maxExecutors })
+        });
+
+        const result = await res.json();
+
+        if (result.error) {
+            alert('오류: ' + result.error);
+        } else {
+            document.getElementById('max-executors-display').textContent = `현재: ${maxExecutors}`;
+            alert(result.message);
+        }
+    } catch (error) {
+        console.error('Error updating max executors:', error);
+        alert('최대 실행기 업데이트 오류: ' + error.message);
+    }
+}
+
+function formatTimeout(seconds) {
+    if (seconds >= 60) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+    }
+    return `${seconds}s`;
+}
+
+async function loadAiTimeout() {
+    try {
+        const res = await fetch('/api/scheduler/ai-timeout');
+        const data = await res.json();
+
+        document.getElementById('ai-timeout').value = data.timeout;
+        document.getElementById('ai-timeout-display').textContent = `현재: ${formatTimeout(data.timeout)}`;
+    } catch (error) {
+        console.error('Error loading AI timeout:', error);
+    }
+}
+
+async function updateAiTimeout() {
+    const timeout = parseInt(document.getElementById('ai-timeout').value);
+
+    if (!timeout || timeout < 60) {
+        alert('타임아웃은 최소 60초 이상이어야 합니다');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/scheduler/ai-timeout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timeout: timeout })
+        });
+
+        const result = await res.json();
+
+        if (result.error) {
+            alert('오류: ' + result.error);
+        } else {
+            document.getElementById('ai-timeout-display').textContent = `현재: ${formatTimeout(timeout)}`;
+            alert(result.message);
+        }
+    } catch (error) {
+        console.error('Error updating AI timeout:', error);
+        alert('AI 타임아웃 업데이트 오류: ' + error.message);
+    }
+}
+
+// Log Ignore Patterns Functions
+async function loadIgnorePatterns() {
+    try {
+        const res = await fetch('/api/admin/log-ignore-patterns');
+        const patterns = await res.json();
+
+        const tbody = document.getElementById('ignore-patterns-body');
+        if (patterns.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">설정된 무시 지침이 없습니다</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = patterns.map(p => `
+            <tr>
+                <td class="small">${escapeHtml(p.pattern)}</td>
+                <td class="text-muted small">${escapeHtml(p.description || '-')}</td>
+                <td>
+                    <span class="badge bg-${p.is_active ? 'success' : 'secondary'}">${p.is_active ? '활성' : '비활성'}</span>
+                </td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary me-1" onclick="editPattern(${p.id})">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deletePattern(${p.id})">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    } catch (error) {
+        console.error('Error loading ignore patterns:', error);
+        document.getElementById('ignore-patterns-body').innerHTML =
+            '<tr><td colspan="4" class="text-center text-danger">패턴 로딩 오류</td></tr>';
+    }
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+let patternModal;
+
+function showAddPatternModal() {
+    document.getElementById('patternModalTitle').textContent = '무시 지침 추가';
+    document.getElementById('pattern-id').value = '';
+    document.getElementById('pattern-text').value = '';
+    document.getElementById('pattern-description').value = '';
+    document.getElementById('pattern-active').checked = true;
+
+    if (!patternModal) {
+        patternModal = new bootstrap.Modal(document.getElementById('patternModal'));
+    }
+    patternModal.show();
+}
+
+async function editPattern(patternId) {
+    try {
+        const res = await fetch('/api/admin/log-ignore-patterns');
+        const patterns = await res.json();
+        const pattern = patterns.find(p => p.id === patternId);
+
+        if (!pattern) {
+            alert('지침을 찾을 수 없습니다');
+            return;
+        }
+
+        document.getElementById('patternModalTitle').textContent = '무시 지침 편집';
+        document.getElementById('pattern-id').value = pattern.id;
+        document.getElementById('pattern-text').value = pattern.pattern;
+        document.getElementById('pattern-description').value = pattern.description || '';
+        document.getElementById('pattern-active').checked = pattern.is_active;
+
+        if (!patternModal) {
+            patternModal = new bootstrap.Modal(document.getElementById('patternModal'));
+        }
+        patternModal.show();
+    } catch (error) {
+        console.error('Error loading pattern:', error);
+        alert('패턴 로딩 오류');
+    }
+}
+
+async function savePattern() {
+    const patternId = document.getElementById('pattern-id').value;
+    const patternText = document.getElementById('pattern-text').value.trim();
+    const description = document.getElementById('pattern-description').value.trim();
+    const isActive = document.getElementById('pattern-active').checked;
+
+    if (!patternText) {
+        alert('무시 지침은 필수입니다');
+        return;
+    }
+
+    const data = {
+        pattern: patternText,
+        description: description || null,
+        is_active: isActive
+    };
+
+    try {
+        let res;
+        if (patternId) {
+            // Update existing
+            res = await fetch(`/api/admin/log-ignore-patterns/${patternId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+        } else {
+            // Create new
+            res = await fetch('/api/admin/log-ignore-patterns', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+        }
+
+        if (!res.ok) {
+            const error = await res.text();
+            throw new Error(error);
+        }
+
+        patternModal.hide();
+        await loadIgnorePatterns();
+    } catch (error) {
+        console.error('Error saving pattern:', error);
+        alert('지침 저장 오류: ' + error.message);
+    }
+}
+
+async function deletePattern(patternId) {
+    if (!confirm('이 무시 지침을 삭제하시겠습니까?')) {
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/admin/log-ignore-patterns/${patternId}`, {
+            method: 'DELETE'
+        });
+
+        if (!res.ok) {
+            const error = await res.text();
+            throw new Error(error);
+        }
+
+        await loadIgnorePatterns();
+    } catch (error) {
+        console.error('Error deleting pattern:', error);
+        alert('지침 삭제 오류: ' + error.message);
+    }
+}
+
+loadLocks();
+loadSchedulerStatus();
+loadExecutorSettings();
+loadAiTimeout();
+loadIgnorePatterns();
+// Auto-refresh disabled: setInterval(loadSchedulerStatus, 10000);
+</script>
+{% endblock %}

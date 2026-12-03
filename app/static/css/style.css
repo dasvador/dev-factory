@@ -1,0 +1,125 @@
+/* Dev Factory Custom Styles */
+
+body {
+    background-color: #f8f9fa;
+}
+
+.navbar-brand {
+    font-weight: bold;
+}
+
+.card {
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    border: none;
+    border-radius: 0.5rem;
+}
+
+.card-header {
+    background-color: #fff;
+    border-bottom: 1px solid #e9ecef;
+    font-weight: 600;
+}
+
+.table th {
+    border-top: none;
+    font-weight: 600;
+    color: #495057;
+}
+
+.badge {
+    font-weight: 500;
+}
+
+.btn-outline-primary:hover,
+.btn-outline-danger:hover {
+    color: #fff;
+}
+
+.form-check-input:checked {
+    background-color: #dc3545;
+    border-color: #dc3545;
+}
+
+.form-switch .form-check-input {
+    width: 3em;
+    height: 1.5em;
+}
+
+.list-group-item {
+    border-left: none;
+    border-right: none;
+}
+
+.list-group-item:first-child {
+    border-top: none;
+}
+
+.alert {
+    border-radius: 0.5rem;
+}
+
+/* Dashboard cards */
+.card.bg-primary,
+.card.bg-warning,
+.card.bg-info,
+.card.bg-success {
+    border-radius: 0.5rem;
+}
+
+.card.bg-primary .card-body,
+.card.bg-warning .card-body,
+.card.bg-info .card-body,
+.card.bg-success .card-body {
+    padding: 1.5rem;
+}
+
+.card.bg-primary .card-title,
+.card.bg-warning .card-title,
+.card.bg-info .card-title,
+.card.bg-success .card-title {
+    font-size: 0.875rem;
+    font-weight: 500;
+    opacity: 0.9;
+}
+
+.card.bg-primary .card-text,
+.card.bg-warning .card-text,
+.card.bg-info .card-text,
+.card.bg-success .card-text {
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+/* Modal styling */
+.modal-content {
+    border-radius: 0.5rem;
+    border: none;
+}
+
+.modal-header {
+    border-bottom: 1px solid #e9ecef;
+}
+
+/* Spinning animation for refresh button */
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.spinning {
+    animation: spin 1s linear infinite;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .card.bg-primary .card-text,
+    .card.bg-warning .card-text,
+    .card.bg-info .card-text,
+    .card.bg-success .card-text {
+        font-size: 1.5rem;
+    }
+}

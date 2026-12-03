@@ -1,0 +1,983 @@
+{% extends "base.html" %}
+
+{% block title %}티켓 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex align-items-center flex-wrap gap-2">
+        <h2 class="mb-0"><i class="bi bi-list-task me-2"></i>티켓</h2>
+        <select class="form-select form-select-sm w-auto ms-2" id="filter-project" onchange="onProjectFilterChange(this.value)" title="프로젝트 선택">
+            <option value="">전체 프로젝트</option>
+        </select>
+        <button class="btn btn-sm btn-success" type="button" data-bs-toggle="modal" data-bs-target="#autoRegisterModal">
+            <i class="bi bi-plus-lg me-1"></i>티켓등록
+        </button>
+        <button id="refresh-tickets-btn" class="btn btn-sm btn-outline-primary ms-auto" onclick="loadTickets()">
+            <i class="bi bi-arrow-clockwise me-1"></i>새로고침
+        </button>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-ticket-detailed me-2"></i>티켓 현황</h5>
+            </div>
+            <div class="card-body p-3">
+                <div class="row text-center g-1">
+                    <div class="col">
+                        <div>
+                            <small class="text-muted d-block" style="font-size: 0.85rem;">전체</small>
+                            <h4 class="mb-0" id="total-tickets">-</h4>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div>
+                            <small class="text-muted d-block" style="font-size: 0.85rem;">등록됨</small>
+                            <h4 class="mb-0 text-warning" id="pending-tickets">-</h4>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div>
+                            <small class="text-muted d-block" style="font-size: 0.85rem;">대기중</small>
+                            <h4 class="mb-0 text-secondary" id="waiting-tickets">-</h4>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div>
+                            <small class="text-muted d-block" style="font-size: 0.85rem;">처리중</small>
+                            <h4 class="mb-0 text-info" id="processing-tickets">-</h4>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div>
+                            <small class="text-muted d-block" style="font-size: 0.85rem;">완료</small>
+                            <h4 class="mb-0 text-success" id="completed-tickets">-</h4>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div>
+                            <small class="text-muted d-block" style="font-size: 0.85rem;">실패</small>
+                            <h4 class="mb-0 text-danger" id="failed-tickets">-</h4>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div>
+                            <small class="text-muted d-block" style="font-size: 0.85rem;">중지됨</small>
+                            <h4 class="mb-0" style="color: #6c757d;" id="canceled-tickets">-</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-3">
+    <div class="col-md-3">
+        <select class="form-select" id="filter-status" onchange="filterTickets()">
+            <option value="">전체 상태</option>
+            <option value="registered">등록됨</option>
+            <option value="processing">처리중</option>
+            <option value="completed">완료</option>
+            <option value="waiting">대기중</option>
+            <option value="failed">실패</option>
+            <option value="canceled">중지됨</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select class="form-select" id="filter-category" onchange="filterTickets()">
+            <option value="">전체 카테고리</option>
+            <option value="spec">스펙 (신규 기능)</option>
+            <option value="bug">버그</option>
+        </select>
+    </div>
+    <div class="col-md-4">
+        <input type="text" class="form-control" id="search-input" placeholder="제목 또는 티켓 ID로 검색..." oninput="debouncedFilter()">
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th style="cursor: pointer;" onclick="sortTickets('id')">ID <i class="bi bi-arrow-down-up"></i></th>
+                        <th style="cursor: pointer;" onclick="sortTickets('title')">제목 <i class="bi bi-arrow-down-up"></i></th>
+                        <th style="cursor: pointer;" onclick="sortTickets('project_name')">프로젝트 <i class="bi bi-arrow-down-up"></i></th>
+                        <th>유형</th>
+                        <th>카테고리</th>
+                        <th>상태</th>
+                        <th>커밋</th>
+                        <th style="cursor: pointer;" onclick="sortTickets('created_time')">등록일 <i class="bi bi-arrow-down-up"></i></th>
+                        <th style="cursor: pointer;" onclick="sortTickets('updated_time')">완료일 <i class="bi bi-arrow-down-up"></i></th>
+                        <th>작업</th>
+                    </tr>
+                </thead>
+                <tbody id="tickets-table">
+                    <tr><td colspan="10" class="text-center">로딩중...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div id="pagination-container" class="d-flex justify-content-between align-items-center mt-3">
+            <div id="pagination-info" class="text-muted small"></div>
+            <nav>
+                <ul class="pagination pagination-sm mb-0" id="pagination-controls"></ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+<!-- Ticket Detail Modal -->
+<div class="modal fade" id="jobDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-ticket-detailed me-2"></i>티켓 상세</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="job-detail-content">
+                로딩중...
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Progress Modal -->
+<div class="modal fade" id="progressModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="bi bi-activity me-2"></i>진행 상황 <span id="progress-title"></span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div id="progress-phases" class="px-3 py-2 small border-bottom"></div>
+                <div id="progress-events" class="bg-dark text-light p-3 mb-0" style="min-height: 400px; max-height: 65vh; overflow-y: auto; font-size: 12px; font-family: monospace;">로딩중...</div>
+            </div>
+            <div class="modal-footer">
+                <span id="progress-meta" class="me-auto small text-muted"></span>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- AI Output Modal -->
+<div class="modal fade" id="aiOutputModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-robot me-2"></i>AI 출력</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <pre id="ai-output-modal-content" class="bg-dark text-light p-3 mb-0" style="min-height: 400px; max-height: 70vh; overflow-y: auto; font-size: 12px; white-space: pre-wrap; word-wrap: break-word;">로딩중...</pre>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allTickets = [];
+let currentSort = { field: 'id', ascending: false };
+let currentPage = 1;
+let currentPageSize = 30;
+let totalPages = 1;
+let totalItems = 0;
+let debounceTimer = null;
+let _currentTicket = null;  // last-loaded ticket for clipboard copy buttons
+
+async function loadTickets(page) {
+    if (page !== undefined) {
+        currentPage = page;
+    }
+
+    // Add spinning animation to refresh button
+    const refreshBtn = document.getElementById('refresh-tickets-btn');
+    const refreshIcon = refreshBtn?.querySelector('i');
+    if (refreshIcon) {
+        refreshIcon.classList.add('spinning');
+    }
+
+    try {
+        const projectId = getSelectedProjectId();
+        const statusFilter = document.getElementById('filter-status').value;
+        const categoryFilter = document.getElementById('filter-category').value;
+        const searchTerm = document.getElementById('search-input').value.trim();
+
+        // Load ticket stats
+        let statsUrl = '/api/admin/stats';
+        if (projectId) {
+            statsUrl += `?project_id=${projectId}`;
+        }
+        const statsRes = await fetch(statsUrl);
+        const stats = await statsRes.json();
+
+        // Update ticket stats
+        document.getElementById('total-tickets').textContent = stats.total_tickets;
+        document.getElementById('pending-tickets').textContent = stats.pending_tickets;
+        document.getElementById('waiting-tickets').textContent = stats.waiting_tickets;
+        document.getElementById('processing-tickets').textContent = stats.processing_tickets;
+        document.getElementById('completed-tickets').textContent = stats.completed_tickets;
+        document.getElementById('failed-tickets').textContent = stats.failed_tickets;
+        document.getElementById('canceled-tickets').textContent = stats.canceled_tickets;
+
+        // Build tickets API URL with server-side filters
+        const params = new URLSearchParams();
+        if (projectId) params.set('project_id', projectId);
+        if (statusFilter) params.set('status', statusFilter);
+        if (categoryFilter) params.set('category', categoryFilter);
+        if (searchTerm) params.set('search', searchTerm);
+        params.set('page', currentPage);
+        params.set('page_size', currentPageSize);
+
+        const res = await fetch(`/api/tickets/?${params.toString()}`);
+        const data = await res.json();
+
+        allTickets = data.items;
+        totalItems = data.total;
+        currentPage = data.page;
+        totalPages = data.total_pages;
+
+        renderTickets();
+        renderPagination();
+    } catch (error) {
+        console.error('Error loading tickets:', error);
+    } finally {
+        // Remove spinning animation
+        const refreshBtn = document.getElementById('refresh-tickets-btn');
+        const refreshIcon = refreshBtn?.querySelector('i');
+        if (refreshIcon) {
+            refreshIcon.classList.remove('spinning');
+        }
+    }
+}
+
+function renderTickets() {
+    let tickets = [...allTickets];
+
+    // Client-side sort (within current page)
+    tickets.sort((a, b) => {
+        let aVal = a[currentSort.field];
+        let bVal = b[currentSort.field];
+
+        if (aVal === null || aVal === undefined) aVal = '';
+        if (bVal === null || bVal === undefined) bVal = '';
+
+        if (typeof aVal === 'string') {
+            aVal = aVal.toLowerCase();
+            bVal = bVal ? bVal.toLowerCase() : '';
+        }
+
+        if (aVal < bVal) return currentSort.ascending ? -1 : 1;
+        if (aVal > bVal) return currentSort.ascending ? 1 : -1;
+        return 0;
+    });
+
+    const html = tickets.length ? tickets.map(j => `
+        <tr>
+            <td>#${j.id}</td>
+            <td><a href="#" onclick="showTicketDetail(${j.id}); return false;" class="text-decoration-none">${escapeHtml(j.title)}</a></td>
+            <td><span class="badge bg-light text-dark">${j.project_name ? `${j.project_name} (#${j.project_id})` : '-'}</span></td>
+            <td><span class="badge bg-${j.type === 'fe' ? 'info' : (j.type === 'fullstack' ? 'success' : 'secondary')}">${j.type.toUpperCase()}</span></td>
+            <td><span class="badge bg-${getCategoryColor(j.category)}">${getCategoryLabel(j.category)}</span></td>
+            <td><span class="badge bg-${getStatusColor(j.status)}">${getStatusLabel(j.status)}</span>${j.blocked_by_ticket_id ? ` <span class="badge bg-warning text-dark" title="선행 티켓 #${j.blocked_by_ticket_id} 대기"><i class="bi bi-lock"></i>#${j.blocked_by_ticket_id}</span>` : ''}</td>
+            <td>${renderCommit(j)}</td>
+            <td>${formatTime(j.created_time)}</td>
+            <td>${j.status === 'completed' ? formatTime(j.updated_time) : '-'}</td>
+            <td>
+                ${j.status !== 'registered' && j.status !== 'waiting' ? `<button class="btn btn-sm btn-outline-info me-1" onclick="showProgress(${j.id})" title="진행 상황">
+                    <i class="bi bi-activity"></i>
+                </button>` : ''}
+                ${j.status === 'processing' ? `<button class="btn btn-sm btn-outline-warning me-1" onclick="stopTicket(${j.id})" title="중지">
+                    <i class="bi bi-stop-circle"></i>
+                </button>` : ''}
+                ${(j.status === 'failed' || j.status === 'canceled') ? `<button class="btn btn-sm btn-outline-success me-1" onclick="reRegisterTicket(${j.id})" title="재등록">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>` : ''}
+                ${(j.status !== 'completed' && j.status !== 'processing') ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteTicket(${j.id})">
+                    <i class="bi bi-trash"></i>
+                </button>` : ''}
+            </td>
+        </tr>
+    `).join('') : '<tr><td colspan="10" class="text-center">티켓이 없습니다</td></tr>';
+
+    document.getElementById('tickets-table').innerHTML = html;
+}
+
+function renderPagination() {
+    const infoEl = document.getElementById('pagination-info');
+    const controlsEl = document.getElementById('pagination-controls');
+
+    if (totalItems === 0) {
+        infoEl.textContent = '';
+        controlsEl.innerHTML = '';
+        return;
+    }
+
+    // Info text
+    const start = (currentPage - 1) * currentPageSize + 1;
+    const end = Math.min(currentPage * currentPageSize, totalItems);
+    infoEl.textContent = `전체 ${totalItems}개 중 ${start}-${end} 표시`;
+
+    // Build page numbers (max 5 visible)
+    const maxVisible = 5;
+    let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+    let endPage = Math.min(totalPages, startPage + maxVisible - 1);
+    if (endPage - startPage + 1 < maxVisible) {
+        startPage = Math.max(1, endPage - maxVisible + 1);
+    }
+
+    let html = '';
+
+    // Previous button
+    html += `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="goToPage(${currentPage - 1}); return false;">&laquo;</a>
+    </li>`;
+
+    // First page + ellipsis
+    if (startPage > 1) {
+        html += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(1); return false;">1</a></li>`;
+        if (startPage > 2) {
+            html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+        }
+    }
+
+    // Page numbers
+    for (let i = startPage; i <= endPage; i++) {
+        html += `<li class="page-item ${i === currentPage ? 'active' : ''}">
+            <a class="page-link" href="#" onclick="goToPage(${i}); return false;">${i}</a>
+        </li>`;
+    }
+
+    // Last page + ellipsis
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) {
+            html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+        }
+        html += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(${totalPages}); return false;">${totalPages}</a></li>`;
+    }
+
+    // Next button
+    html += `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="goToPage(${currentPage + 1}); return false;">&raquo;</a>
+    </li>`;
+
+    controlsEl.innerHTML = html;
+}
+
+function goToPage(page) {
+    if (page < 1 || page > totalPages || page === currentPage) return;
+    loadTickets(page);
+}
+
+function filterTickets() {
+    loadTickets(1);
+}
+
+function debouncedFilter() {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => filterTickets(), 300);
+}
+
+function sortTickets(field) {
+    if (currentSort.field === field) {
+        currentSort.ascending = !currentSort.ascending;
+    } else {
+        currentSort.field = field;
+        currentSort.ascending = true;
+    }
+    renderTickets();
+}
+
+function getStatusColor(status) {
+    switch(status) {
+        case 'registered': return 'warning';
+        case 'processing': return 'info';
+        case 'completed': return 'success';
+        case 'waiting': return 'secondary';
+        case 'failed': return 'danger';
+        case 'canceled': return 'dark';
+        default: return 'secondary';
+    }
+}
+
+function getCategoryColor(category) {
+    switch(category) {
+        case 'spec': return 'primary';
+        case 'bug': return 'danger';
+        default: return 'secondary';
+    }
+}
+
+function getCategoryLabel(category) {
+    switch(category) {
+        case 'spec': return '스펙';
+        case 'bug': return '버그';
+        default: return category || '-';
+    }
+}
+
+function getStatusLabel(status) {
+    switch(status) {
+        case 'registered': return '등록됨';
+        case 'waiting': return '대기중';
+        case 'processing': return '처리중';
+        case 'completed': return '완료';
+        case 'failed': return '실패';
+        case 'canceled': return '중지됨';
+        default: return status || '-';
+    }
+}
+
+function renderCommit(ticket) {
+    if (!ticket.commit_hash) return '-';
+
+    if (ticket.commit_url) {
+        return `<a href="${ticket.commit_url}" target="_blank" class="text-decoration-none"><code>${ticket.commit_hash.substring(0, 7)}</code> <i class="bi bi-box-arrow-up-right small"></i></a>`;
+    }
+    return `<code>${ticket.commit_hash.substring(0, 7)}</code>`;
+}
+
+// Escape free-text before injecting into innerHTML. Ticket fields (description,
+// solution, title, …) are plain text and frequently contain HTML-like tokens
+// (e.g. code-review findings mention <script>), which the browser would otherwise
+// parse as tags — truncating the display and opening a stored-XSS hole.
+function escapeHtml(s) {
+    return (s == null ? '' : String(s))
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// ---- acceptance criteria (ticket detail) ----
+function toggleCriteriaEdit(id) {
+    document.getElementById(`criteria-view-${id}`).classList.toggle('d-none');
+    document.getElementById(`criteria-edit-${id}`).classList.toggle('d-none');
+}
+
+async function saveCriteria(id) {
+    const items = document.getElementById(`criteria-text-${id}`).value
+        .split('\n').map(s => s.trim()).filter(Boolean);
+    const res = await fetch(`/api/tickets/${id}/acceptance-criteria`, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({items})});
+    if (!res.ok) { alert((await res.json().catch(() => ({}))).detail || '저장하지 못했습니다'); return; }
+    showTicketDetail(id);
+}
+
+async function regenerateCriteria(id) {
+    const res = await fetch(`/api/tickets/${id}/acceptance-criteria/regenerate`, {method: 'POST'});
+    if (!res.ok) { alert((await res.json().catch(() => ({}))).detail || '다시 작성하지 못했습니다'); return; }
+    showTicketDetail(id);
+}
+
+async function showTicketDetail(id) {
+    try {
+        const res = await fetch(`/api/tickets/${id}`);
+        const ticket = await res.json();
+        _currentTicket = ticket;
+
+        // Fetch attachments
+        const attachmentsRes = await fetch(`/api/attachments/ticket/${id}`);
+        const attachments = attachmentsRes.ok ? await attachmentsRes.json() : [];
+
+        // "No-change" tickets are saved with this marker prefix in ticket.solution
+        // (see ticket_executor.py). Render them with a warning style so users can
+        // immediately see the ticket completed without producing a commit.
+        const NO_CHANGE_MARKER = '⚠️ 코드 변경 없음 (커밋 미발생)';
+        const isNoChange = ticket.solution && ticket.solution.startsWith(NO_CHANGE_MARKER);
+        const solutionBody = isNoChange
+            ? ticket.solution.slice(NO_CHANGE_MARKER.length).replace(/^\n+/, '')
+            : ticket.solution;
+
+        const resultSummaryHtml = (ticket.status === 'completed' && ticket.solution) ? (isNoChange ? `
+            <div class="card mb-3 border-warning">
+                <div class="card-header bg-warning text-dark" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#result-summary-collapse-${ticket.id}" aria-expanded="true">
+                    <i class="bi bi-exclamation-triangle me-2"></i>코드 변경 없음 — 사유
+                    <i class="bi bi-chevron-up float-end"></i>
+                </div>
+                <div id="result-summary-collapse-${ticket.id}" class="collapse show">
+                    <div class="card-body">
+                        <p class="mb-0" style="white-space: pre-wrap;">${solutionBody ? escapeHtml(solutionBody) : '(사유 미기록)'}</p>
+                    </div>
+                </div>
+            </div>
+        ` : `
+            <div class="card mb-3">
+                <div class="card-header" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#result-summary-collapse-${ticket.id}" aria-expanded="true">
+                    <i class="bi bi-check-circle me-2"></i>결과 요약
+                    <i class="bi bi-chevron-up float-end"></i>
+                </div>
+                <div id="result-summary-collapse-${ticket.id}" class="collapse show">
+                    <div class="card-body">
+                        <p class="mb-0" style="white-space: pre-wrap;">${escapeHtml(ticket.solution)}</p>
+                    </div>
+                </div>
+            </div>
+        `) : '';
+
+        const failureReasonHtml = (ticket.status === 'failed' && ticket.failure_reason) ? `
+            <div class="card mb-3 border-danger">
+                <div class="card-header bg-danger text-white">
+                    <i class="bi bi-exclamation-triangle me-2"></i>실패 사유
+                </div>
+                <div class="card-body">
+                    <p class="mb-0" style="white-space: pre-wrap;">${escapeHtml(ticket.failure_reason)}</p>
+                </div>
+            </div>
+        ` : '';
+
+        const requiredInputsHtml = (ticket.status === 'waiting' && ticket.required_inputs && ticket.required_inputs.length) ? `
+            <div class="card mb-3 border-warning">
+                <div class="card-header bg-warning text-dark">
+                    <i class="bi bi-key me-2"></i>입력 필요
+                </div>
+                <div class="card-body">
+                    <p class="mb-2">이 티켓을 실행하려면 다음 정보가 필요합니다:</p>
+                    <ul class="list-unstyled mb-2">
+                        ${ticket.required_inputs.map(ri => `
+                            <li class="mb-1">
+                                <i class="bi bi-circle text-muted me-1"></i>
+                                <strong>${escapeHtml(ri.service_name || 'API Service')}</strong>
+                                ${ri.fields ? ri.fields.map(f => `
+                                    <span class="badge bg-light text-dark ms-1">${escapeHtml(f.label || f.key)}</span>
+                                `).join('') : ''}
+                            </li>
+                        `).join('')}
+                    </ul>
+                    <a href="/settings" class="btn btn-sm btn-warning">
+                        <i class="bi bi-gear me-1"></i>Settings에서 입력하기
+                    </a>
+                </div>
+            </div>
+        ` : '';
+
+        // The original request — the auto-register generator rewrites it into the plan shown as
+        // 설명. Hidden when it says the same thing (manual / DB-op / no-AI tickets store their own text).
+        // compared whitespace-insensitively: the no-AI path splits title/description on the first
+        // newline, so the same words come back with different line breaks (review)
+        const norm = (v) => (v || '').replace(/\s+/g, ' ').trim();
+        const req = norm(ticket.request_text);
+        const requestDiffers = req
+            && req !== norm(ticket.description)
+            && req !== norm(`${ticket.title} ${ticket.description || ''}`);
+        const requestLabel = ticket.request_source === 'chat'
+            ? '대화에서 합의한 내용 (대화 모델이 정리, 사용자가 등록 확인)'
+            : '사용자가 입력한 그대로';
+        const requestHtml = requestDiffers ? `
+            <div class="card mb-3">
+                <div class="card-header" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#request-collapse-${ticket.id}" aria-expanded="false">
+                    <i class="bi bi-chat-quote me-2"></i>원래 요청 <small class="text-muted">— ${requestLabel}</small>
+                    <i class="bi bi-chevron-down float-end"></i>
+                </div>
+                <div id="request-collapse-${ticket.id}" class="collapse">
+                    <div class="card-body">
+                        <p class="mb-0" style="white-space: pre-wrap;">${escapeHtml(ticket.request_text)}</p>
+                    </div>
+                </div>
+            </div>
+        ` : '';
+
+        // Acceptance criteria — checkable conditions drawn from the original request
+        // (acceptance_criteria.py); what the requirement judge checks. Editable here.
+        const ac = ticket.acceptance_criteria;
+        const acItems = (ac && Array.isArray(ac.items)) ? ac.items : [];
+        const acSourceBadge = !ac ? '' : (ac.source === 'user'
+            ? '<span class="badge bg-primary ms-2">직접 수정</span>'
+            : '<span class="badge bg-secondary ms-2">자동 작성</span>');
+        // The judge's verdict (acceptance_judge.py) — shown per item only while it is about the
+        // CURRENT list; after an edit it is an old verdict and says so instead of mislabelling.
+        const av = ticket.acceptance_verdict;
+        const avItems = (av && Array.isArray(av.items)) ? av.items : [];
+        const avCurrent = avItems.length > 0 && avItems.length === acItems.length
+            && avItems.every((v, i) => v.criterion === acItems[i]);
+        const avBadge = s => s === 'met' ? '<span class="badge bg-success ms-2">충족</span>'
+            : s === 'not_met' ? '<span class="badge bg-danger ms-2">미충족</span>'
+            : '<span class="badge bg-secondary ms-2">판단 불가</span>';
+        const avSummary = !avCurrent ? '' : `<small class="text-muted ms-2">판정 ${av.met}/${av.total} 충족${av.not_met ? `, 미충족 ${av.not_met}` : ''}${av.unclear ? `, 판단 불가 ${av.unclear}` : ''}</small>`;
+        const acListHtml = avCurrent
+            ? `<ol class="mb-0">${avItems.map(v => `<li>${escapeHtml(v.criterion)}${avBadge(v.status)}${v.evidence ? `<div class="small text-muted">${escapeHtml(v.evidence)}</div>` : ''}</li>`).join('')}</ol>`
+            : `<ol class="mb-0">${acItems.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ol>`
+              + (av && acItems.length ? '<div class="small text-muted mt-2">충족 판정은 기준을 바꾸기 전 목록에 대한 것이라 표시하지 않습니다 — 새 기준으로는 아직 판정하지 않았습니다.</div>' : '');
+        const criteriaHtml = ticket.request_text ? `
+            <div class="card mb-3">
+                <div class="card-header d-flex align-items-center">
+                    <i class="bi bi-list-check me-2"></i>수용 기준 ${acSourceBadge}${avSummary}
+                    <span class="ms-auto">
+                        ${ac && ac.source === 'user' ? '' : `<button class="btn btn-sm btn-outline-secondary me-1" onclick="regenerateCriteria(${ticket.id})">다시 작성</button>`}
+                        <button class="btn btn-sm btn-outline-primary" onclick="toggleCriteriaEdit(${ticket.id})">편집</button>
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div id="criteria-view-${ticket.id}">
+                        ${acItems.length
+                            ? acListHtml
+                            : '<span class="text-muted">아직 없습니다 — 등록 직후라면 작성 중입니다(보통 1분 안).</span>'}
+                    </div>
+                    <div id="criteria-edit-${ticket.id}" class="d-none">
+                        <textarea class="form-control mb-2" rows="6" id="criteria-text-${ticket.id}" placeholder="한 줄에 하나씩">${escapeHtml(acItems.join('\n'))}</textarea>
+                        <small class="text-muted d-block mb-2">한 줄에 기준 하나. 저장하면 「직접 수정」으로 바뀌고 자동 작성이 덮어쓰지 않습니다. 모두 지우고 저장하면 비워집니다.</small>
+                        <button class="btn btn-sm btn-primary" onclick="saveCriteria(${ticket.id})">저장</button>
+                        <button class="btn btn-sm btn-link" onclick="toggleCriteriaEdit(${ticket.id})">취소</button>
+                    </div>
+                </div>
+            </div>
+        ` : '';
+
+        const attachmentsHtml = attachments.length ? `
+            <div class="card mb-3">
+                <div class="card-header" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#attachments-collapse-${ticket.id}" aria-expanded="true">
+                    <i class="bi bi-paperclip me-2"></i>첨부파일 (${attachments.length})
+                    <i class="bi bi-chevron-up float-end"></i>
+                </div>
+                <div id="attachments-collapse-${ticket.id}" class="collapse show">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap gap-3">
+                            ${attachments.map(att => `
+                                <div class="text-center">
+                                    <a href="${att.url}" target="_blank" class="d-block mb-1">
+                                        <img src="${att.url}" class="rounded border" style="width: 120px; height: 120px; object-fit: cover;" alt="${att.original_filename}">
+                                    </a>
+                                    <div class="small text-muted" style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${att.original_filename}">
+                                        ${att.original_filename}
+                                    </div>
+                                    <div class="small text-muted">
+                                        ${att.width && att.height ? att.width + 'x' + att.height : ''}
+                                        ${formatFileSize(att.file_size)}
+                                    </div>
+                                    <a href="${att.url}" download="${att.original_filename}" class="btn btn-sm btn-outline-primary mt-1">
+                                        <i class="bi bi-download"></i> 다운로드
+                                    </a>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        ` : '';
+
+        document.getElementById('job-detail-content').innerHTML = `
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-info-circle me-2"></i>기본 정보</div>
+                <div class="card-body">
+                    <table class="table table-sm table-borderless mb-0">
+                        <tr><th style="width:100px">ID</th><td>#${ticket.id}</td></tr>
+                        <tr><th>제목</th><td>${escapeHtml(ticket.title)}</td></tr>
+                        <tr><th>유형</th><td><span class="badge bg-${ticket.project_type === 'web' ? 'info' : (ticket.project_type === 'mobile' ? 'success' : 'secondary')}">${ticket.project_type ? ticket.project_type.toUpperCase() : 'N/A'}</span></td></tr>
+                        <tr><th>카테고리</th><td><span class="badge bg-${getCategoryColor(ticket.category)}">${getCategoryLabel(ticket.category)}</span></td></tr>
+                        <tr><th>상태</th><td><span class="badge bg-${getStatusColor(ticket.status)}">${getStatusLabel(ticket.status)}</span></td></tr>
+                        <tr><th>AI 모델</th><td>${ticket.recommended_model ? `<span class="badge bg-${ticket.recommended_model === 'opus' ? 'warning text-dark' : 'secondary'}">${ticket.recommended_model}</span>` : '<span class="text-muted">-</span>'}</td></tr>
+                        <tr><th>등록일</th><td>${formatTime(ticket.created_time)}</td></tr>
+                        <tr><th>완료일</th><td>${ticket.status === 'completed' ? formatTime(ticket.updated_time) : '-'}</td></tr>
+                        <tr><th>커밋</th><td>${renderCommit(ticket) || '<span class="text-muted">커밋 없음</span>'}</td></tr>
+                        ${ticket.blocked_by_ticket_id ? `<tr><th>선행 티켓</th><td><a href="#" onclick="showTicketDetail(${ticket.blocked_by_ticket_id}); return false;" class="text-decoration-none"><span class="badge bg-warning text-dark"><i class="bi bi-lock me-1"></i>#${ticket.blocked_by_ticket_id} 완료 대기</span></a></td></tr>` : ''}
+                    </table>
+                </div>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#description-collapse-${ticket.id}" aria-expanded="true">
+                    <i class="bi bi-card-text me-2"></i>설명
+                    <i class="bi bi-chevron-up float-end"></i>
+                </div>
+                <div id="description-collapse-${ticket.id}" class="collapse show">
+                    <div class="card-body">
+                        <p class="mb-0" style="white-space: pre-wrap;">${ticket.description ? escapeHtml(ticket.description) : '<span class="text-muted">설명 없음</span>'}</p>
+                    </div>
+                </div>
+            </div>
+            ${requestHtml}
+            ${criteriaHtml}
+            ${requiredInputsHtml}
+            ${resultSummaryHtml}
+            ${attachmentsHtml}
+            ${failureReasonHtml}
+        `;
+
+        // Update footer
+        const modalFooter = document.querySelector('#jobDetailModal .modal-footer');
+        modalFooter.innerHTML = `
+            <button type="button" class="btn btn-outline-primary me-auto" onclick="copyTicketAll(this)" title="제목·설명·결과요약·실패사유를 한 번에 복사">
+                <i class="bi bi-clipboard me-1"></i>복사
+            </button>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
+        `;
+
+        new bootstrap.Modal(document.getElementById('jobDetailModal')).show();
+
+        // Add collapse event listener for description chevron icon
+        const descriptionCollapse = document.getElementById(`description-collapse-${ticket.id}`);
+        if (descriptionCollapse) {
+            descriptionCollapse.addEventListener('show.bs.collapse', function() {
+                const chevron = this.previousElementSibling.querySelector('.bi-chevron-down');
+                if (chevron) chevron.classList.replace('bi-chevron-down', 'bi-chevron-up');
+            });
+            descriptionCollapse.addEventListener('hide.bs.collapse', function() {
+                const chevron = this.previousElementSibling.querySelector('.bi-chevron-up');
+                if (chevron) chevron.classList.replace('bi-chevron-up', 'bi-chevron-down');
+            });
+        }
+
+        // Add collapse event listener for result summary chevron icon
+        const resultSummaryCollapse = document.getElementById(`result-summary-collapse-${ticket.id}`);
+        if (resultSummaryCollapse) {
+            resultSummaryCollapse.addEventListener('show.bs.collapse', function() {
+                const chevron = this.previousElementSibling.querySelector('.bi-chevron-down');
+                if (chevron) chevron.classList.replace('bi-chevron-down', 'bi-chevron-up');
+            });
+            resultSummaryCollapse.addEventListener('hide.bs.collapse', function() {
+                const chevron = this.previousElementSibling.querySelector('.bi-chevron-up');
+                if (chevron) chevron.classList.replace('bi-chevron-up', 'bi-chevron-down');
+            });
+        }
+
+        // Add collapse event listener for attachments chevron icon
+        const attachmentsCollapse = document.getElementById(`attachments-collapse-${ticket.id}`);
+        if (attachmentsCollapse) {
+            attachmentsCollapse.addEventListener('show.bs.collapse', function() {
+                const chevron = this.previousElementSibling.querySelector('.bi-chevron-down');
+                if (chevron) chevron.classList.replace('bi-chevron-down', 'bi-chevron-up');
+            });
+            attachmentsCollapse.addEventListener('hide.bs.collapse', function() {
+                const chevron = this.previousElementSibling.querySelector('.bi-chevron-up');
+                if (chevron) chevron.classList.replace('bi-chevron-up', 'bi-chevron-down');
+            });
+        }
+    } catch (error) {
+        console.error('Error loading ticket detail:', error);
+    }
+}
+
+// ── 진행 상황: 실행기의 단계 기록(events.jsonl)을 3초마다 다시 읽는다 ──────────────
+let _progressTimer = null;
+
+function _progressKindStyle(kind) {
+    switch (kind) {
+        case 'tool_use': return 'color:#7dd3fc';          // 실행한 명령
+        case 'tool_result': return 'color:#9ca3af';       // 결과 미리보기
+        case 'assistant_text': return 'color:#fde68a';    // 모델의 설명
+        default: return 'color:#86efac';                  // 단계 시작·종료 등
+    }
+}
+
+async function refreshProgress(ticketId) {
+    const box = document.getElementById('progress-events');
+    try {
+        const res = await fetch(`/api/tickets/${ticketId}/progress`);
+        if (!res.ok) { box.textContent = '진행 기록을 불러오지 못했습니다.'; return null; }
+        const data = await res.json();
+        const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        document.getElementById('progress-phases').innerHTML = data.phases.length
+            ? data.phases.map(p => `<span class="badge bg-${p.finished ? 'secondary' : 'info'} me-1">${escapeHtml(p.phase)}${p.finished ? '' : ' …'}</span>`).join('')
+            : '<span class="text-muted">아직 실행 기록이 없습니다.</span>';
+        box.innerHTML = data.events.length ? data.events.map(e => {
+            const t = e.ts ? new Date(e.ts).toLocaleTimeString('ko-KR', {hour12: false}) : '';
+            return `<div style="white-space:pre-wrap;word-break:break-all;${_progressKindStyle(e.kind)}"><span class="text-secondary">${t}</span> ${escapeHtml(e.text)}</div>`;
+        }).join('') : '<span class="text-secondary">표시할 기록이 없습니다.</span>';
+        if (nearBottom) box.scrollTop = box.scrollHeight;
+        document.getElementById('progress-meta').textContent =
+            `상태: ${getStatusLabel(data.status)} · 기록 ${data.total}건${data.total > data.events.length ? ` (최근 ${data.events.length}건 표시)` : ''}` +
+            (data.status === 'processing' ? ' · 3초마다 갱신' : '');
+        return data;
+    } catch (e) {
+        console.error('Error loading progress:', e);
+        box.textContent = '진행 기록을 불러오는 중 오류가 발생했습니다.';
+        return null;
+    }
+}
+
+async function showProgress(ticketId) {
+    const modalEl = document.getElementById('progressModal');
+    document.getElementById('progress-title').textContent = `#${ticketId}`;
+    document.getElementById('progress-events').textContent = '로딩중...';
+    if (_progressTimer) { clearInterval(_progressTimer); _progressTimer = null; }
+    modalEl.addEventListener('hidden.bs.modal', () => {
+        if (_progressTimer) { clearInterval(_progressTimer); _progressTimer = null; }
+    }, {once: true});
+    new bootstrap.Modal(modalEl).show();
+    const first = await refreshProgress(ticketId);
+    const box = document.getElementById('progress-events');
+    box.scrollTop = box.scrollHeight;
+    if (first && first.status === 'processing') {
+        _progressTimer = setInterval(async () => {
+            const d = await refreshProgress(ticketId);
+            if (d && d.status !== 'processing' && _progressTimer) { clearInterval(_progressTimer); _progressTimer = null; }
+        }, 3000);
+    }
+}
+
+async function showAIOutput(ticketId) {
+    const outputEl = document.getElementById('ai-output-modal-content');
+    outputEl.textContent = '로딩중...';
+
+    new bootstrap.Modal(document.getElementById('aiOutputModal')).show();
+
+    try {
+        const res = await fetch(`/api/tickets/${ticketId}/ai-output`);
+        if (!res.ok) {
+            outputEl.textContent = '이 티켓에 대한 AI 출력이 없습니다.';
+            return;
+        }
+        const data = await res.json();
+        outputEl.textContent = data.content || '출력 없음';
+    } catch (e) {
+        console.error('Error loading AI output:', e);
+        outputEl.textContent = 'AI 출력 로딩 중 오류가 발생했습니다.';
+    }
+}
+
+async function stopTicket(id) {
+    if (!confirm('이 티켓의 실행을 중지하시겠습니까? AI CLI 프로세스가 즉시 종료됩니다.')) return;
+
+    try {
+        const res = await fetch(`/api/tickets/${id}/stop`, { method: 'POST' });
+        if (res.ok) {
+            alert('티켓 실행이 중지되었습니다.');
+            loadTickets();
+        } else {
+            const data = await res.json();
+            alert(data.detail || '티켓 중지에 실패했습니다');
+        }
+    } catch (error) {
+        console.error('Error stopping ticket:', error);
+        alert('티켓 중지 중 오류가 발생했습니다.');
+    }
+}
+
+async function reRegisterTicket(id) {
+    if (!confirm('이 티켓을 재등록하시겠습니까? 상태가 "등록됨"으로 변경되어 다시 처리됩니다.')) return;
+
+    try {
+        const res = await fetch(`/api/tickets/${id}/re-register`, { method: 'POST' });
+        if (res.ok) {
+            alert('티켓이 재등록되었습니다.');
+            loadTickets();
+        } else {
+            const data = await res.json();
+            alert(data.detail || '티켓 재등록에 실패했습니다');
+        }
+    } catch (error) {
+        console.error('Error re-registering ticket:', error);
+        alert('티켓 재등록 중 오류가 발생했습니다.');
+    }
+}
+
+async function deleteTicket(id) {
+    if (!confirm('이 티켓을 삭제하시겠습니까?')) return;
+
+    try {
+        const res = await fetch(`/api/tickets/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+            loadTickets();
+        } else {
+            const data = await res.json();
+            alert(data.detail || '티켓 삭제에 실패했습니다');
+        }
+    } catch (error) {
+        console.error('Error deleting ticket:', error);
+    }
+}
+
+// Clipboard helpers (copyToClipboard is defined globally in main.js)
+function copyTicketAll(btn) {
+    if (!_currentTicket) return;
+    const t = _currentTicket;
+    const NO_CHANGE_MARKER = '⚠️ 코드 변경 없음 (커밋 미발생)';
+    const sections = [`[Ticket #${t.id}] ${t.title || ''}`.trim()];
+    if (t.description) {
+        sections.push(`## 설명\n${t.description}`);
+    }
+    // Match the render conditions: solution is only shown for completed tickets,
+    // failure_reason only for failed tickets. The DB may carry stale values from
+    // earlier retry attempts even when the current status is registered/processing.
+    if (t.status === 'completed' && t.solution) {
+        const solution = t.solution.startsWith(NO_CHANGE_MARKER)
+            ? t.solution.slice(NO_CHANGE_MARKER.length).replace(/^\n+/, '')
+            : t.solution;
+        const heading = t.solution.startsWith(NO_CHANGE_MARKER) ? '## 코드 변경 없음 — 사유' : '## 결과 요약';
+        sections.push(`${heading}\n${solution}`);
+    }
+    if (t.status === 'failed' && t.failure_reason) {
+        sections.push(`## 실패 사유\n${t.failure_reason}`);
+    }
+    copyToClipboard(sections.join('\n\n'), btn);
+}
+
+function formatTime(isoString) {
+    if (!isoString) return '-';
+    const date = new Date(isoString);
+    return date.toLocaleString('ko-KR', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZone: 'Asia/Seoul'
+    });
+}
+
+function formatFileSize(bytes) {
+    if (!bytes) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+// Load projects into the inline title-bar filter (syncs with the navbar selector)
+async function loadProjectFilter() {
+    try {
+        const res = await fetch('/api/projects/?is_active=true');
+        const projects = await res.json();
+        const sel = document.getElementById('filter-project');
+        if (!sel) return;
+        const current = getSelectedProjectId();
+        sel.innerHTML = '<option value="">전체 프로젝트</option>' +
+            projects.map(p => `<option value="${p.id}">${p.name} (#${p.id})</option>`).join('');
+        sel.value = current ? String(current) : '';
+    } catch (e) {
+        console.error('Error loading project filter:', e);
+    }
+}
+
+function onProjectFilterChange(val) {
+    currentPage = 1;
+    const projectId = val ? parseInt(val) : null;
+    if (typeof selectProject === 'function') {
+        selectProject(projectId);  // updates localStorage + navbar label, then reloads tickets
+    } else {
+        loadTickets(1);
+    }
+}
+
+loadProjectFilter();
+loadTickets().then(() => {
+    // Check if detail parameter is in URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const detailId = urlParams.get('detail');
+    if (detailId) {
+        showTicketDetail(parseInt(detailId));
+        // Clean URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+});
+// Auto-refresh the ticket list every 30 seconds (preserves current page/filter/search).
+// Skipped while the auto-register modal is open so typing isn't interrupted.
+setInterval(() => {
+    if (document.getElementById('autoRegisterModal').classList.contains('show')) return;
+    loadTickets();
+}, 30000);
+</script>
+{% endblock %}

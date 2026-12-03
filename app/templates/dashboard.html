@@ -1,0 +1,1259 @@
+{% extends "base.html" %}
+
+{% block title %}대시보드 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex align-items-center">
+        <h2 class="mb-0"><i class="bi bi-speedometer2 me-2"></i>프로젝트 대시보드</h2>
+        <span id="server-uptime-badge" class="badge bg-success ms-3 d-none" style="font-size: 0.85rem;">
+            <i class="bi bi-clock-history me-1"></i><span id="server-uptime-text"></span>
+        </span>
+        <a href="/planner" class="btn btn-sm btn-primary ms-auto me-2">
+            <i class="bi bi-lightbulb me-1"></i>아이디어로 시작하기
+        </a>
+        <button id="refresh-dashboard-btn" class="btn btn-sm btn-outline-primary" onclick="loadDashboard()">
+            <i class="bi bi-arrow-clockwise me-1"></i>새로고침
+        </button>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-primary text-white d-flex align-items-center">
+                <h5 class="mb-0"><i class="bi bi-folder me-2"></i>활성 프로젝트 현황</h5>
+                <div class="ms-auto" style="width: 250px;">
+                    <input type="text" id="project-search-input" class="form-control form-control-sm" placeholder="프로젝트 이름 검색..." oninput="renderDashboard()">
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th class="sortable-header" data-sort-key="project_name" onclick="toggleSort('project_name')">프로젝트 <i class="bi bi-arrow-down-up sort-icon text-muted small"></i></th>
+                                <th class="sortable-header" data-sort-key="project_type" onclick="toggleSort('project_type')">유형 <i class="bi bi-arrow-down-up sort-icon text-muted small"></i></th>
+                                <th class="sortable-header" data-sort-key="status" onclick="toggleSort('status')">상태 <i class="bi bi-arrow-down-up sort-icon text-muted small"></i></th>
+                                <th class="text-center">Dev</th>
+                                <th class="text-center">RC</th>
+                                <th class="text-center">Prod</th>
+                                <th class="sortable-header text-center" data-sort-key="pv_24h" onclick="toggleSort('pv_24h')">PV 24h <i class="bi bi-arrow-down-up sort-icon text-muted small"></i></th>
+                                <th class="sortable-header text-center" data-sort-key="pv_7d" onclick="toggleSort('pv_7d')">PV 7d <i class="bi bi-arrow-down-up sort-icon text-muted small"></i></th>
+                                <th class="text-center">프로젝트세팅</th>
+                            </tr>
+                        </thead>
+                        <tbody id="project-dashboard-table">
+                            <tr><td colspan="9" class="text-center py-4 text-muted">로딩중...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- RC Deploy Modal -->
+<div class="modal fade" id="rcDeployModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:440px">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-info text-white py-2 px-3">
+                <h6 class="modal-title mb-0"><i class="bi bi-shield-check me-2"></i>RC 배포</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body px-3 py-3">
+                <div class="mb-3">
+                    <label class="form-label fw-bold text-muted" style="font-size:0.8rem">프로젝트</label>
+                    <div class="fw-bold" id="rc-deploy-project-name"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold text-muted" style="font-size:0.8rem">서브도메인 <small class="text-muted fw-normal">(영문 소문자, 숫자, 하이픈만)</small></label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control" id="rc-deploy-subdomain-input" placeholder="subdomain"
+                               pattern="[a-z0-9][a-z0-9-]*[a-z0-9]|[a-z0-9]"
+                               maxlength="63"
+                               autocomplete="off"
+                               autocapitalize="off"
+                               spellcheck="false"
+                               oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9-]/g,'');updateRcDeployUrlPreview()">
+                        <span class="input-group-text">.rc.jan2s.ai</span>
+                    </div>
+                </div>
+                <div class="bg-light rounded p-2 mb-3">
+                    <small class="text-muted">배포 URL</small>
+                    <div class="fw-bold text-info" style="font-size:0.9rem" id="rc-deploy-url-preview"></div>
+                    <div class="text-muted mt-1" style="font-size:0.75rem"><i class="bi bi-shield-lock me-1"></i>VPN 접속 필요 (외부 공유 불가)</div>
+                </div>
+                <div class="border-start border-info border-3 ps-2 mb-2">
+                    <div class="text-muted" style="font-size:0.75rem">데이터</div>
+                    <div style="font-size:0.8rem">• BETA RDS · 스키마 <code id="rc-deploy-schema-name">p?_db</code> (DEV와 동일 schema 공유)</div>
+                    <div style="font-size:0.8rem">• DEV 세션과 분리됨 (별도 JWT 시크릿 — cookie cross-env 차단)</div>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-sm btn-info text-white" id="rc-deploy-confirm-btn">
+                    <i class="bi bi-shield-check me-1"></i>배포 시작
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Prod Deploy Domain Modal -->
+<div class="modal fade" id="prodDeployModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:420px">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-success text-white py-2 px-3">
+                <h6 class="modal-title mb-0"><i class="bi bi-rocket me-2"></i>Prod 배포</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body px-3 py-3">
+                <div class="mb-3">
+                    <label class="form-label fw-bold text-muted" style="font-size:0.8rem">프로젝트</label>
+                    <div class="fw-bold" id="prod-deploy-project-name"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold text-muted" style="font-size:0.8rem">서브도메인 <small class="text-muted fw-normal">(영문 소문자, 숫자, 하이픈만)</small></label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control" id="prod-deploy-subdomain-input" placeholder="subdomain"
+                               pattern="[a-z0-9][a-z0-9-]*[a-z0-9]|[a-z0-9]"
+                               maxlength="63"
+                               autocomplete="off"
+                               autocapitalize="off"
+                               spellcheck="false"
+                               oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9-]/g,'')">
+                        <span class="input-group-text">.</span>
+                        <select id="prod-deploy-domain-select" class="form-select" style="max-width:140px"></select>
+                    </div>
+                </div>
+                <div class="bg-light rounded p-2 mb-3">
+                    <small class="text-muted">배포 URL</small>
+                    <div class="fw-bold text-success" style="font-size:0.9rem" id="prod-deploy-url-preview"></div>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-sm btn-success" id="prod-deploy-confirm-btn">
+                    <i class="bi bi-rocket me-1"></i>배포 시작
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+    .sortable-header { cursor: pointer; user-select: none; white-space: nowrap; }
+    .sortable-header:hover { background-color: rgba(0,0,0,0.05); }
+    #project-search-input::placeholder { color: rgba(255,255,255,0.6); }
+    #project-search-input { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: #fff; }
+    #project-search-input:focus { background: rgba(255,255,255,0.25); border-color: rgba(255,255,255,0.5); color: #fff; box-shadow: 0 0 0 0.2rem rgba(255,255,255,0.15); }
+    .deploy-badge { font-size: 0.75rem; padding: 0.3em 0.6em; }
+    .detail-row td { background: #f8f9fa; border-top: none; padding: 16px 24px !important; }
+    .detail-card { background: #fff; border: 1px solid #e9ecef; border-radius: 8px; padding: 16px; flex: 1; min-width: 200px; }
+    .detail-card h6 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: #6c757d; margin-bottom: 12px; }
+    .detail-card .url-link { font-size: 0.85rem; word-break: break-all; }
+    .detail-card .meta-label { font-size: 0.7rem; color: #adb5bd; text-transform: uppercase; }
+    .detail-card .meta-value { font-size: 0.85rem; }
+    .project-row { cursor: pointer; }
+    .project-row:hover { background-color: rgba(0,123,255,0.03) !important; }
+    /* Delete button is dangerous — fade it by default, brighten only on its own hover */
+    .detail-card .delete-on-reveal {
+        opacity: 0.12;
+        transition: opacity 0.2s ease;
+    }
+    .detail-card .delete-on-reveal:hover {
+        opacity: 1;
+    }
+</style>
+<script>
+let dashboardProjects = [];
+let currentSortKey = null;
+let currentSortAsc = true;
+let _domainCache = null;
+let _domainStatusCache = {};  // project_id -> 'active' | 'pending' | 'none' (dev custom domain liveness)
+let _rcDomainStatusCache = {};  // project_id -> 'active' | 'pending' | 'none' (rc domain liveness)
+
+async function loadDashboard() {
+    const refreshBtn = document.getElementById('refresh-dashboard-btn');
+    const refreshIcon = refreshBtn?.querySelector('i');
+    if (refreshIcon) refreshIcon.classList.add('spinning');
+
+    try {
+        const res = await fetch('/api/admin/project-dashboard');
+        dashboardProjects = await res.json();
+        renderDashboard();
+        // Background: check deploy status for running apps to detect "재배포중"
+        checkDeployStatuses();
+        // Background: check dev custom-domain liveness (🌐 only when active)
+        checkDomainStatuses();
+        // Background: load GA4 analytics (non-blocking)
+        loadAnalytics();
+    } catch (error) {
+        console.error('Error loading dashboard:', error);
+        document.getElementById('project-dashboard-table').innerHTML =
+            '<tr><td colspan="9" class="text-center text-danger py-4">데이터 로딩 중 오류가 발생했습니다</td></tr>';
+    } finally {
+        if (refreshIcon) refreshIcon.classList.remove('spinning');
+    }
+}
+
+// Render state used to decide between full re-render and surgical update.
+// Surgical updates preserve open detail rows, scroll position, and avoid flicker.
+const _renderState = {
+    rendered: false,
+    lastProjectIds: [],   // ordered list of project_ids from last render
+    lastSortKey: null,
+    lastSortAsc: true,
+    lastKeyword: '',
+    lastEmpty: false,
+};
+
+function renderDashboard() {
+    const keyword = (document.getElementById('project-search-input')?.value || '').trim().toLowerCase();
+    let filtered = dashboardProjects;
+    if (keyword) {
+        filtered = dashboardProjects.filter(p => p.project_name.toLowerCase().includes(keyword));
+    }
+
+    if (currentSortKey) {
+        filtered = [...filtered].sort((a, b) => {
+            let valA = a[currentSortKey], valB = b[currentSortKey];
+            if (valA == null && valB == null) return 0;
+            if (valA == null) return currentSortAsc ? 1 : -1;
+            if (valB == null) return currentSortAsc ? -1 : 1;
+            if (currentSortKey === 'today_request_count') {
+                const sumA = (a.yesterday_request_count || 0) + (a.today_request_count || 0);
+                const sumB = (b.yesterday_request_count || 0) + (b.today_request_count || 0);
+                return currentSortAsc ? sumA - sumB : sumB - sumA;
+            }
+            if (currentSortKey === 'last_deploy_time') {
+                return currentSortAsc ? new Date(valA) - new Date(valB) : new Date(valB) - new Date(valA);
+            }
+            valA = String(valA).toLowerCase(); valB = String(valB).toLowerCase();
+            if (valA < valB) return currentSortAsc ? -1 : 1;
+            if (valA > valB) return currentSortAsc ? 1 : -1;
+            return 0;
+        });
+    }
+
+    // Update sort icons (cheap, idempotent — always apply)
+    document.querySelectorAll('.sortable-header .sort-icon').forEach(icon => {
+        const key = icon.closest('.sortable-header').dataset.sortKey;
+        icon.className = key === currentSortKey
+            ? (currentSortAsc ? 'bi bi-sort-down-alt sort-icon small' : 'bi bi-sort-up sort-icon small')
+            : 'bi bi-arrow-down-up sort-icon text-muted small';
+    });
+
+    // Decide: full re-render vs surgical update
+    const currentIds = filtered.map(p => p.project_id);
+    const idsChanged = currentIds.length !== _renderState.lastProjectIds.length
+        || currentIds.some((id, i) => id !== _renderState.lastProjectIds[i]);
+    const sortChanged = currentSortKey !== _renderState.lastSortKey || currentSortAsc !== _renderState.lastSortAsc;
+    const keywordChanged = keyword !== _renderState.lastKeyword;
+    const isEmpty = filtered.length === 0;
+    const emptyChanged = isEmpty !== _renderState.lastEmpty;
+
+    const needsFullRender = !_renderState.rendered || idsChanged || sortChanged || keywordChanged || emptyChanged;
+
+    if (needsFullRender) {
+        const tableHtml = filtered.length
+            ? filtered.map(p => renderProjectRowHtml(p)).join('')
+            : `<tr><td colspan="9" class="text-center py-4 text-muted">${keyword ? '검색 결과가 없습니다' : '활성 프로젝트가 없습니다'}</td></tr>`;
+        document.getElementById('project-dashboard-table').innerHTML = tableHtml;
+        _renderState.rendered = true;
+    } else {
+        // Surgical: update only mutable cells, preserve detail row state
+        for (const p of filtered) {
+            updateProjectRowSurgical(p);
+        }
+    }
+
+    _renderState.lastProjectIds = currentIds;
+    _renderState.lastSortKey = currentSortKey;
+    _renderState.lastSortAsc = currentSortAsc;
+    _renderState.lastKeyword = keyword;
+    _renderState.lastEmpty = isEmpty;
+}
+
+function renderProjectRowHtml(p) {
+    const pv24 = p.pv_24h != null ? p.pv_24h.toLocaleString() : '<span class="text-muted">-</span>';
+    const pv7d = p.pv_7d != null ? p.pv_7d.toLocaleString() : '<span class="text-muted">-</span>';
+    const isClickable = p.project_type !== 'api';
+    const nameClickHandler = isClickable ? `onclick="toggleDetail(${p.project_id})" style="cursor:pointer"` : '';
+    return `
+    <tr class="project-row" id="project-row-${p.project_id}">
+        <td id="name-cell-${p.project_id}">
+            ${isClickable ? `<i class="bi bi-chevron-right me-1 text-muted toggle-icon" style="cursor:pointer;font-size:0.75rem;transition:transform 0.2s" onclick="toggleDetail(${p.project_id})" id="toggle-icon-${p.project_id}"></i>` : ''}
+            <span class="fw-semibold" ${nameClickHandler}>${p.project_name}</span>
+            <small class="text-muted ms-1">#${p.project_id}</small>
+            ${p.db_source_project_id ? `<span class="badge bg-dark ms-1" title="프로젝트 #${p.db_source_project_id}의 어드민 (DB 참조)">🛡 ADMIN → #${p.db_source_project_id}</span>` : ''}
+        </td>
+        <td id="type-cell-${p.project_id}"><span class="badge bg-${getTypeColor(p.project_type)}">${getTypeLabel(p.project_type)}</span></td>
+        <td id="status-cell-${p.project_id}"><span class="badge bg-${getStatusColor(p.status)}">${p.status}</span>${renderVerifyBadge(p)}</td>
+        <td class="text-center" id="dev-cell-${p.project_id}">${renderEnvBadge(p, 'dev')}</td>
+        <td class="text-center" id="rc-cell-${p.project_id}">${renderEnvBadge(p, 'rc')}</td>
+        <td class="text-center" id="prod-cell-${p.project_id}">${renderEnvBadge(p, 'prod')}</td>
+        <td class="text-center" id="pv24-cell-${p.project_id}">${pv24}</td>
+        <td class="text-center" id="pv7-cell-${p.project_id}">${pv7d}</td>
+        <td class="text-center">
+            <a href="/project/settings/${encodeURIComponent(p.project_name)}" class="text-secondary fs-5" onclick="event.stopPropagation()" title="프로젝트 세팅 (결제/인증)"><i class="bi bi-gear-fill"></i></a>
+        </td>
+    </tr>
+    <tr class="detail-row" id="detail-row-${p.project_id}" style="display:none">
+        <td colspan="9" id="detail-content-${p.project_id}">
+            <div class="text-center py-3"><span class="spinner-border spinner-border-sm me-2"></span>로딩중...</div>
+        </td>
+    </tr>`;
+}
+
+// Update only the cells whose content can change between polls.
+// Compares innerHTML before writing to skip no-op updates (no flicker).
+function updateProjectRowSurgical(p) {
+    const setIfChanged = (id, html) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el.innerHTML !== html) el.innerHTML = html;
+    };
+
+    const pv24 = p.pv_24h != null ? p.pv_24h.toLocaleString() : '<span class="text-muted">-</span>';
+    const pv7d = p.pv_7d != null ? p.pv_7d.toLocaleString() : '<span class="text-muted">-</span>';
+
+    setIfChanged(`status-cell-${p.project_id}`, `<span class="badge bg-${getStatusColor(p.status)}">${p.status}</span>${renderVerifyBadge(p)}`);
+    setIfChanged(`dev-cell-${p.project_id}`, renderEnvBadge(p, 'dev'));
+    setIfChanged(`rc-cell-${p.project_id}`, renderEnvBadge(p, 'rc'));
+    setIfChanged(`prod-cell-${p.project_id}`, renderEnvBadge(p, 'prod'));
+    setIfChanged(`pv24-cell-${p.project_id}`, pv24);
+    setIfChanged(`pv7-cell-${p.project_id}`, pv7d);
+}
+
+function renderVerifyBadge(p) {
+    if (p.status !== '개발완료' || p.project_type !== 'web') return '';
+    if (p.is_verified) {
+        return ` <span class="badge bg-info deploy-badge">검수완료</span>
+            <button class="btn btn-sm p-0 ms-1" onclick="event.stopPropagation(); unverifyProject(${p.project_id})" title="검수취소">
+                <i class="bi bi-x-circle text-muted" style="font-size:0.7rem"></i>
+            </button>`;
+    }
+    return ` <span class="badge bg-warning deploy-badge">미검수</span>`;
+}
+
+async function unverifyProject(projectId) {
+    try {
+        await fetch(`/api/admin/projects/${projectId}/unverify`, { method: 'POST' });
+        loadDashboard();
+    } catch (e) {
+        showToast('검수취소 실패', 'danger');
+    }
+}
+
+// env별 색상/액션 매핑 — RC 추가 시 한 곳에서 관리
+const ENV_META = {
+    dev:  { color: 'primary', label: 'Dev',  deployFn: (pid, name) => `deployDev(${pid})`,                       icon: 'play-fill' },
+    rc:   { color: 'info',    label: 'RC',   deployFn: (pid, name) => `openRcDeployModal(${pid}, '${name}')`,    icon: 'shield-check' },
+    prod: { color: 'success', label: 'Prod', deployFn: (pid, name) => `openProdDeployModal(${pid}, '${name}')`,  icon: 'rocket' },
+};
+
+function _envField(p, env, field) {
+    // field: 'status' | 'url' | 'domain' — env-prefixed property lookup
+    return p[`${env}_${field}`];
+}
+
+// ---- 등록 인테이크 (스택 감지 → Next.js면 빌드 검사 → dev 자동 배포) ----
+const INTAKE_META = {
+    running:          { color: 'secondary', icon: 'hourglass-split', label: '검사 중' },
+    deployed:         { color: 'success',   icon: 'check-circle',    label: '배포 가능' },
+    built:            { color: 'success',   icon: 'check-circle',    label: '빌드 통과 (로컬 모드)' },
+    build_failed:     { color: 'danger',    icon: 'x-circle',        label: '빌드 실패' },
+    needs_migration:  { color: 'warning',   icon: 'signpost-split',  label: 'Next.js 이관 필요' },
+    migrated:         { color: 'info',      icon: 'check2-circle',   label: 'Next.js 이관 완료' },
+    error:            { color: 'danger',    icon: 'exclamation-triangle', label: '검사 실패' },
+    skipped:          { color: 'secondary', icon: 'dash-circle',     label: '검사 대상 아님' },
+};
+
+function intakeHint(p) {
+    if (!p || p.project_type !== 'web') return '';
+    if (p.ticket_count > 0) return '개발 완료 후 배포 가능';
+    if (!p.intake_status) return '등록 검사 결과 없음 — 재검사가 필요합니다';
+    const meta = INTAKE_META[p.intake_status];
+    return `${meta ? meta.label : p.intake_status}: ${p.intake_message || ''}`;
+}
+
+function renderIntakeBlock(p) {
+    if (!p || p.project_type !== 'web' || !p.intake_status) return '';
+    const meta = INTAKE_META[p.intake_status] || { color: 'secondary', icon: 'info-circle', label: p.intake_status };
+    const stack = p.detected_stack_label ? ` <span class="badge bg-light text-dark">${p.detected_stack_label}</span>` : '';
+    const msg = p.intake_message ? `<div class="text-muted" style="font-size:0.75rem">${escapeHtml(p.intake_message)}</div>` : '';
+    return `<div class="mb-3">
+        <span class="badge bg-${meta.color}"><i class="bi bi-${meta.icon} me-1"></i>${meta.label}</span>${stack}
+        ${msg}
+    </div>`;
+}
+
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function createMigrationTicket(projectId) {
+    if (!confirm('이 저장소를 Next.js로 이관하는 티켓을 생성할까요?')) return;
+    try {
+        const res = await fetch(`/api/projects/${projectId}/migration-ticket`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.created) {
+            showToast(`이관 티켓 #${data.ticket_id} 생성됨`, 'success');
+            setTimeout(loadDashboard, 1500);
+        } else {
+            showToast(`이관 티켓 생성 실패: ${data.message || data.detail || res.status}`, 'warning');
+        }
+    } catch (e) {
+        showToast(`이관 티켓 생성 실패: ${e}`, 'danger');
+    }
+}
+
+async function rerunIntake(projectId) {
+    try {
+        const res = await fetch(`/api/projects/${projectId}/intake`, { method: 'POST' });
+        if (res.ok) {
+            showToast('저장소 재검사를 시작했습니다', 'info');
+            setTimeout(loadDashboard, 3000);
+        } else {
+            const err = await res.json().catch(() => ({}));
+            showToast(`재검사 실패: ${err.detail || res.status}`, 'danger');
+        }
+    } catch (e) {
+        showToast(`재검사 실패: ${e}`, 'danger');
+    }
+}
+
+function renderEnvBadge(p, env) {
+    // API projects: no deploy/delete
+    if (p.project_type === 'api') {
+        return `<span class="text-muted" style="font-size:0.75rem">-</span>`;
+    }
+    // RC is web-only (mobile has APK distribution, not server-side runtime)
+    if (env === 'rc' && p.project_type !== 'web') {
+        return `<span class="text-muted" style="font-size:0.75rem" title="RC 배포는 web 프로젝트만 지원">-</span>`;
+    }
+
+    const meta = ENV_META[env];
+    const status = _envField(p, env, 'status');
+    const url = _envField(p, env, 'url');
+    const domain = _envField(p, env, 'domain');
+    const color = meta.color;
+
+    // Custom domain (dev/rc) → 🌐 link ONLY when active (HTTPS serving).
+    // Issuing/redeploying = muted globe+spinner. RC는 *.rc.jan2s.ai 도메인이 항상 부여됨.
+    let domainLink = '';
+    if (domain && (env === 'dev' || env === 'rc')) {
+        const cache = env === 'dev' ? _domainStatusCache : _rcDomainStatusCache;
+        const ds = cache[p.project_id];
+        if (ds === 'active') {
+            domainLink = ` <a href="https://${domain}" target="_blank" rel="noopener" class="ms-1 text-decoration-none" onclick="event.stopPropagation()" title="https://${domain}"><i class="bi bi-${env === 'rc' ? 'shield-lock' : 'globe'}"></i></a>`;
+        } else if (ds === 'pending') {
+            domainLink = ` <span class="ms-1 text-muted" title="도메인 발급 중: https://${domain}"><i class="bi bi-${env === 'rc' ? 'shield-lock' : 'globe'}"></i><span class="spinner-border spinner-border-sm ms-1" style="width:.55rem;height:.55rem;border-width:.12em"></span></span>`;
+        }
+    }
+
+    // Mobile APK download (prod only)
+    if (env === 'prod' && p.project_type === 'mobile' && p.deploy_url) {
+        return `<a href="${p.deploy_url}" class="badge bg-success deploy-badge text-decoration-none" onclick="return downloadApk(event, this)">
+            <i class="bi bi-download me-1"></i>APK
+        </a>`;
+    }
+
+    if (status === 'failed') {
+        // dev/rc는 재배포 버튼 노출, prod는 빌드실패 배지만
+        if (env === 'dev' || env === 'rc') {
+            const deployFn = meta.deployFn(p.project_id, p.project_name);
+            return `<span class="badge bg-danger deploy-badge me-1"><i class="bi bi-x-circle me-1"></i>빌드실패</span>
+                <button class="btn btn-sm btn-outline-${color} py-0 px-1" style="font-size:0.7rem" onclick="event.stopPropagation(); ${deployFn}" title="재배포">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>`;
+        }
+        return `<span class="badge bg-danger deploy-badge">빌드실패</span>`;
+    }
+
+    if (status === 'running' || status === 'building') {
+        const cached = _detailCache[p.project_id];
+        const deployStatus = cached?.data?.[env]?.deploy_status;
+        if (status === 'building' || deployStatus === 'in_progress' || deployStatus === 'queued') {
+            return `<span class="badge bg-warning deploy-badge"><i class="bi bi-arrow-repeat me-1 spinning"></i>배포중</span>${domainLink}`;
+        }
+        const inDev = ['개발 중', '개발실패', '테스트 중'].includes(p.status);
+        if (inDev) {
+            return `<span class="badge bg-secondary deploy-badge" title="개발 완료 후 배포 가능"><i class="bi bi-ban me-1"></i>배포불가</span>${domainLink}`;
+        }
+        // 도메인 링크가 있으면 별도 openLink 생략 (중복 방지)
+        const openLink = (url && !domain)
+            ? `<a href="${url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-${color} py-0 px-1 ms-1" style="font-size:0.75rem" onclick="event.stopPropagation()" title="${url}">
+                <i class="bi bi-box-arrow-up-right"></i>
+            </a>`
+            : '';
+        const deployFn = meta.deployFn(p.project_id, p.project_name);
+        return `<button class="btn btn-sm btn-outline-${color} py-0 px-2" style="font-size:0.75rem" onclick="event.stopPropagation(); ${deployFn}" title="${url || ''}">
+            <i class="bi bi-${meta.icon}"></i> 배포가능
+        </button>${openLink}${domainLink}`;
+    }
+
+    // not_deployed
+    // 배포 가능 여부는 서버(`/api/admin/project-dashboard`)가 계산해 내려준다.
+    // 티켓 0개라도 등록 인테이크가 Next.js + 빌드 통과를 확인했으면 열린다.
+    if (!p[`can_deploy_${env}`]) {
+        // 막힌 사유를 정확히 안내한다 — 어드민 프로젝트는 검수 여부와 무관하게
+        // prod가 금지(rc까지만)이므로 "검수 후 가능"이라고 하면 틀린 안내가 된다.
+        if (env === 'prod' && p.db_source_project_id) {
+            return `<span class="text-muted" style="font-size:0.7rem" title="어드민 프로젝트는 rc까지만 배포됩니다">-</span>`;
+        }
+        // Prod deploy requires verified dev (RC는 가드 없음 — 검수 전 단계니까)
+        if (env === 'prod' && ['개발완료', '개발실패'].includes(p.status) && !p.is_verified) {
+            return `<span class="text-muted" style="font-size:0.7rem" title="Dev 검수완료 후 배포 가능">-</span>`;
+        }
+        return `<span class="text-muted" style="font-size:0.75rem" title="${intakeHint(p)}">-</span>`;
+    }
+    const deployFn = meta.deployFn(p.project_id, p.project_name);
+    return `<button class="btn btn-sm btn-outline-${color} py-0 px-2" style="font-size:0.75rem" onclick="event.stopPropagation(); ${deployFn}">
+        <i class="bi bi-${meta.icon}"></i> 배포
+    </button>`;
+}
+
+function renderDetailContent(projectId, data) {
+    const p = dashboardProjects.find(x => x.project_id === projectId);
+    const pName = p ? p.project_name : '';
+    // RC 카드는 web 프로젝트에만 노출 — mobile/api는 RC가 무의미
+    const showRc = p && p.project_type === 'web';
+    return `<div class="d-flex gap-3 flex-wrap">
+        ${renderDetailCard(projectId, pName, 'dev', data.dev)}
+        ${showRc ? renderDetailCard(projectId, pName, 'rc', data.rc) : ''}
+        ${renderDetailCard(projectId, pName, 'prod', data.prod)}
+    </div>`;
+}
+
+function renderDetailCard(projectId, projectName, env, info) {
+    const cardLabels = { dev: 'Development', rc: 'Release Candidate', prod: 'Production' };
+    const cardIcons  = { dev: 'code-slash',  rc: 'shield-check',       prod: 'globe' };
+    const label = cardLabels[env];
+    const icon = cardIcons[env];
+    const color = ENV_META[env].color;
+
+    if (!info) {
+        // Not deployed
+        const p = dashboardProjects.find(x => x.project_id === projectId);
+        const canDeploy = !!(p && p[`can_deploy_${env}`]);
+        const canProd = !!(p && p.can_deploy_prod);
+        let deployBtn = '';
+        if (canDeploy) {
+            if (env === 'dev') {
+                deployBtn = `<button class="btn btn-sm btn-${color}" onclick="event.stopPropagation(); deployDev(${projectId})"><i class="bi bi-play-fill me-1"></i>배포</button>`;
+            } else if (env === 'rc') {
+                deployBtn = `<button class="btn btn-sm btn-${color}" onclick="event.stopPropagation(); openRcDeployModal(${projectId}, '${projectName}')"><i class="bi bi-shield-check me-1"></i>배포</button>`;
+            } else if (env === 'prod') {
+                const prodBlockedReason = p?.db_source_project_id
+                    ? '어드민 프로젝트는 rc까지만 배포됩니다'
+                    : 'Dev 검수완료 후 배포 가능';
+                deployBtn = !canProd
+                    ? `<small class="text-muted">${prodBlockedReason}</small>`
+                    : `<button class="btn btn-sm btn-${color}" onclick="event.stopPropagation(); openProdDeployModal(${projectId}, '${projectName}')"><i class="bi bi-rocket me-1"></i>배포</button>`;
+            }
+        }
+        const ticketBtn = env === 'dev'
+            ? `<button class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); registerTicketForProject(${projectId})"><i class="bi bi-ticket-detailed me-1"></i>티켓등록</button>`
+            : '';
+        // dev 카드에만 등록 인테이크(스택 감지/빌드 검사) 결과와 재검사 버튼을 노출.
+        // 예전에는 이 검사가 조용히 실패해 "왜 배포 버튼이 없는지" 알 방법이 없었다.
+        const intakeBlock = env === 'dev' ? renderIntakeBlock(p) : '';
+        const retryBtn = (env === 'dev' && p && p.project_type === 'web')
+            ? `<button class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); rerunIntake(${projectId})"><i class="bi bi-arrow-repeat me-1"></i>재검사</button>`
+            : '';
+        // Next.js가 아니라 보류된 저장소는 이관 티켓으로만 배포 경로가 열린다.
+        // 자동 생성 대상이 아닌 스택(java/php 등)을 사람이 직접 진행시키는 탈출구.
+        const migrateBtn = (env === 'dev' && p && p.intake_status === 'needs_migration')
+            ? `<button class="btn btn-sm btn-outline-warning" onclick="event.stopPropagation(); createMigrationTicket(${projectId})"><i class="bi bi-signpost-split me-1"></i>이관 티켓 생성</button>`
+            : '';
+        return `
+        <div class="detail-card">
+            <h6><i class="bi bi-${icon} me-1"></i>${label} <span class="badge bg-secondary">미배포</span></h6>
+            <div class="mb-3"><span class="text-muted">배포된 앱이 없습니다</span></div>
+            ${intakeBlock}
+            <div class="d-flex gap-2 flex-wrap">${deployBtn}${ticketBtn}${retryBtn}${migrateBtn}</div>
+        </div>`;
+    }
+
+    const isRunning = info.status === 'running';
+    const statusBadge = isRunning
+        ? `<span class="badge bg-${color}">Running</span>`
+        : `<span class="badge bg-warning">${info.status}</span>`;
+
+    const urlDisplay = info.url
+        ? `<a href="${info.url}" target="_blank" class="url-link text-decoration-none">${info.url} <i class="bi bi-box-arrow-up-right" style="font-size:0.7rem"></i></a>`
+        : '<span class="text-muted">-</span>';
+
+    const commitDisplay = info.commit
+        ? `<code class="text-${color}" title="${info.commit_full || ''}">${info.commit}</code>
+           ${info.deploy_status === 'finished' ? '<i class="bi bi-check-circle text-success ms-1" style="font-size:0.7rem"></i>' :
+             info.deploy_status === 'failed' ? '<i class="bi bi-x-circle text-danger ms-1" style="font-size:0.7rem"></i>' :
+             '<i class="bi bi-hourglass-split text-warning ms-1" style="font-size:0.7rem"></i>'}`
+        : '<span class="text-muted">-</span>';
+
+    const deployTime = info.last_deploy ? formatTime(info.last_deploy) : '-';
+
+    // Coolify dashboard link
+    const coolifyLink = info.app_uuid
+        ? `<a href="http://18.178.164.80:8000/project/fgnf2julpwxrjh1y7mxoxcez/environment/cg951n3637uvowa8hl6l83s5/application/${info.app_uuid}/deployment" target="_blank" class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation()"><i class="bi bi-terminal me-1"></i>로그</a>`
+        : '';
+
+    const p = dashboardProjects.find(x => x.project_id === projectId);
+    const inDev = p && ['개발 중', '개발실패', '테스트 중'].includes(p.status);
+    const isDeploying = info.deploy_status === 'in_progress' || info.deploy_status === 'queued';
+    const disabledAttr = (isDeploying || inDev) ? 'disabled' : '';
+
+    let actions = '';
+    if (env === 'dev') {
+        actions = `
+            <button class="btn btn-sm btn-outline-${color}" ${disabledAttr} onclick="event.stopPropagation(); deployDev(${projectId})"><i class="bi bi-arrow-repeat me-1"></i>재배포</button>
+            ${coolifyLink}
+            <button class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); registerTicketForProject(${projectId})"><i class="bi bi-ticket-detailed me-1"></i>티켓등록</button>
+            <button class="btn btn-sm btn-outline-danger delete-on-reveal ms-auto" ${disabledAttr} onclick="event.stopPropagation(); cleanupDev(${projectId}, '${projectName}')" title="삭제"><i class="bi bi-trash"></i></button>`;
+    } else if (env === 'rc') {
+        actions = `
+            <button class="btn btn-sm btn-outline-${color}" ${disabledAttr} onclick="event.stopPropagation(); openRcDeployModal(${projectId}, '${projectName}')"><i class="bi bi-arrow-repeat me-1"></i>재배포</button>
+            ${coolifyLink}
+            <button class="btn btn-sm btn-outline-danger delete-on-reveal ms-auto" ${disabledAttr} onclick="event.stopPropagation(); cleanupRc(${projectId}, '${projectName}')" title="삭제"><i class="bi bi-trash"></i></button>`;
+    } else {
+        actions = `
+            <button class="btn btn-sm btn-outline-${color}" ${disabledAttr} onclick="event.stopPropagation(); openProdDeployModal(${projectId}, '${projectName}')"><i class="bi bi-arrow-repeat me-1"></i>재배포</button>
+            ${coolifyLink}
+            <button class="btn btn-sm btn-outline-danger delete-on-reveal ms-auto" ${disabledAttr} onclick="event.stopPropagation(); cleanupProd(${projectId}, '${projectName}')" title="삭제"><i class="bi bi-trash"></i></button>`;
+    }
+
+    return `
+    <div class="detail-card">
+        <h6><i class="bi bi-${icon} me-1"></i>${label} ${statusBadge}</h6>
+        <div class="row mb-2">
+            <div class="col">
+                <div class="meta-label">URL</div>
+                <div class="meta-value">${urlDisplay}</div>
+            </div>
+        </div>
+        <div class="row mb-2">
+            <div class="col-auto">
+                <div class="meta-label">커밋</div>
+                <div class="meta-value">${commitDisplay}</div>
+            </div>
+            <div class="col-auto">
+                <div class="meta-label">마지막 배포</div>
+                <div class="meta-value">${deployTime}</div>
+            </div>
+            <div class="col-auto">
+                <div class="meta-label">서버</div>
+                <div class="meta-value"><small>${info.server || '-'}</small></div>
+            </div>
+            ${info.port ? `<div class="col-auto">
+                <div class="meta-label">포트</div>
+                <div class="meta-value">${info.port}</div>
+            </div>` : ''}
+        </div>
+        <div class="d-flex gap-2">${actions}</div>
+    </div>`;
+}
+
+// ========== Toggle Detail Row (lazy-loading) ==========
+const _detailCache = {};  // { projectId: { data, timestamp } }
+const DETAIL_CACHE_TTL = 30000; // 30 seconds
+
+function invalidateDetailCache(projectId) {
+    delete _detailCache[projectId];
+}
+
+async function checkDeployStatuses() {
+    // For running/building/failed apps, fetch deploy status in background to detect status changes
+    const appsToCheck = dashboardProjects.filter(p =>
+        ['running', 'building', 'failed'].includes(p.dev_status)
+        || ['running', 'building', 'failed'].includes(p.rc_status)
+        || ['running', 'building'].includes(p.prod_status)
+    );
+    for (const p of appsToCheck) {
+        if (_detailCache[p.project_id]?.data) continue; // already cached
+        const refresh = (p.dev_status === 'failed' || p.rc_status === 'failed') ? '?refresh=true' : '';
+        try {
+            const res = await fetch(`/api/deploy/app-detail/${p.project_id}${refresh}`);
+            const data = await res.json();
+            _detailCache[p.project_id] = { data, timestamp: Date.now() };
+        } catch {}
+    }
+    // Re-render badges with updated cache (surgical, preserves UI state)
+    if (appsToCheck.length) renderDashboard();
+}
+
+async function checkDomainStatuses() {
+    // dev/rc custom domain liveness — show globe/shield link only when actually serving HTTPS.
+    const devWithDomain = dashboardProjects.filter(p => p.dev_domain);
+    const rcWithDomain = dashboardProjects.filter(p => p.rc_domain);
+    let changed = false;
+    for (const p of devWithDomain) {
+        try {
+            const res = await fetch(`/api/deploy/dev-domain-status/${p.project_id}`);
+            const d = await res.json();
+            if (_domainStatusCache[p.project_id] !== d.status) {
+                _domainStatusCache[p.project_id] = d.status;
+                changed = true;
+            }
+        } catch (e) { /* ignore */ }
+    }
+    for (const p of rcWithDomain) {
+        try {
+            const res = await fetch(`/api/deploy/rc-domain-status/${p.project_id}`);
+            const d = await res.json();
+            if (_rcDomainStatusCache[p.project_id] !== d.status) {
+                _rcDomainStatusCache[p.project_id] = d.status;
+                changed = true;
+            }
+        } catch (e) { /* ignore */ }
+    }
+    if (changed) renderDashboard();
+}
+
+async function loadAnalytics() {
+    try {
+        const res = await fetch('/api/admin/project-analytics');
+        const analytics = await res.json();
+        let updated = false;
+        for (const p of dashboardProjects) {
+            const data = analytics[p.project_id];
+            if (data) {
+                p.pv_24h = data.pv_24h ?? null;
+                p.pv_7d = data.pv_7d ?? null;
+                updated = true;
+            }
+        }
+        if (updated) renderDashboard();
+    } catch {}
+}
+
+async function toggleDetail(projectId) {
+    const row = document.getElementById(`detail-row-${projectId}`);
+    if (!row) return;
+    const isOpen = row.style.display !== 'none';
+    // Close all and reset icons
+    document.querySelectorAll('.detail-row').forEach(r => r.style.display = 'none');
+    document.querySelectorAll('.toggle-icon').forEach(i => i.style.transform = '');
+    if (isOpen) return;
+    // Rotate icon
+    const icon = document.getElementById(`toggle-icon-${projectId}`);
+    if (icon) icon.style.transform = 'rotate(90deg)';
+
+    row.style.display = '';
+    const contentEl = document.getElementById(`detail-content-${projectId}`);
+
+    // Use cache if fresh
+    const cached = _detailCache[projectId];
+    if (cached && (Date.now() - cached.timestamp) < DETAIL_CACHE_TTL) {
+        contentEl.innerHTML = renderDetailContent(projectId, cached.data);
+        return;
+    }
+
+    // Show loading
+    contentEl.innerHTML = '<div class="text-center py-3"><span class="spinner-border spinner-border-sm me-2"></span>로딩중...</div>';
+
+    try {
+        const res = await fetch(`/api/deploy/app-detail/${projectId}`);
+        const data = await res.json();
+        _detailCache[projectId] = { data, timestamp: Date.now() };
+        contentEl.innerHTML = renderDetailContent(projectId, data);
+    } catch (e) {
+        contentEl.innerHTML = '<div class="text-center py-3 text-danger">상세 정보를 불러올 수 없습니다</div>';
+    }
+}
+
+// ========== Dev Deploy ==========
+async function deployDev(projectId) {
+    const btn = event?.target?.closest('button');
+    const originalHtml = btn?.innerHTML;
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+    try {
+        const res = await fetch('/api/deploy/trigger', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({project_id: projectId, environment: 'dev'}),
+        });
+        const data = await res.json();
+        if (data.success) {
+            invalidateDetailCache(projectId);
+            showToast('Dev 배포가 시작되었습니다', 'success');
+            loadDashboard();
+            // Refresh the detail panel so any "재배포" button inside it (spinner-stuck
+            // after this click) gets replaced with fresh state. Harmless if collapsed.
+            await refreshDetailContent(projectId);
+            if (data.deploy_data?.deployment_uuid) {
+                pollDeployStatus(data.deploy_data.deployment_uuid, 'Dev', projectId);
+            }
+        } else {
+            showToast(`Dev 배포 실패: ${data.message}`, 'danger');
+        }
+    } catch (e) {
+        showToast(`Dev 배포 실패: ${e}`, 'danger');
+    } finally {
+        // Always restore the originating button — surgical update may not touch it
+        // immediately if the dashboard API hasn't yet reflected the new deploy_status.
+        if (btn && originalHtml !== undefined) {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    }
+}
+
+// ========== 티켓 등록 (네비바 "티켓 자동 등록" 모달 재사용) ==========
+function registerTicketForProject(projectId) {
+    // 네비바 선택 프로젝트를 이 프로젝트로 맞춰서, 모달이 열릴 때 자동 선택되도록 함
+    if (typeof selectProject === 'function') {
+        selectProject(projectId);
+    }
+    const modalEl = document.getElementById('autoRegisterModal');
+    if (modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
+
+// ========== Prod Deploy Modal ==========
+async function loadDomains() {
+    if (_domainCache) return _domainCache;
+    try {
+        const res = await fetch('/api/deploy/domains');
+        _domainCache = await res.json();
+        return _domainCache;
+    } catch {
+        return { domains: [{ name: 'jan2s.ai' }], default: 'jan2s.ai' };
+    }
+}
+
+async function openProdDeployModal(projectId, projectName) {
+    // admin: DB 참조(어드민) 프로젝트는 rc까지만 배포 가능 (서버에서도 최종 차단)
+    try {
+        const pr = await (await fetch(`/api/projects/${projectId}/`)).json();
+        if (pr && pr.db_source_project_id) {
+            showToast('어드민 프로젝트는 rc까지만 배포됩니다 (prod 미지원)', 'warning');
+            return;
+        }
+    } catch (e) { /* 조회 실패 시 통과 — 서버 가드가 최종 차단 */ }
+
+    document.getElementById('prod-deploy-project-name').textContent = projectName;
+
+    const domainData = await loadDomains();
+    const domains = domainData.domains || [];
+    const defaultDomain = domainData.default || 'jan2s.ai';
+
+    const selectEl = document.getElementById('prod-deploy-domain-select');
+    selectEl.innerHTML = domains.map(d =>
+        `<option value="${d.name}" ${d.name === defaultDomain ? 'selected' : ''}>${d.name}</option>`
+    ).join('');
+
+    const subdomainInput = document.getElementById('prod-deploy-subdomain-input');
+    const previewEl = document.getElementById('prod-deploy-url-preview');
+    const updatePreview = () => {
+        previewEl.textContent = subdomainInput.value + '.' + selectEl.value;
+    };
+    selectEl.onchange = updatePreview;
+    subdomainInput.oninput = updatePreview;
+
+    // If already deployed, use existing FQDN as default (read-only)
+    const p = dashboardProjects.find(x => x.project_id === projectId);
+    const prodUrl = p?.prod_url;
+    if (prodUrl) {
+        const hostname = prodUrl.replace(/^https?:\/\//, '').split('/')[0];
+        const parts = hostname.split('.');
+        if (parts.length >= 3) {
+            subdomainInput.value = parts[0];
+            const dom = parts.slice(1).join('.');
+            for (let i = 0; i < selectEl.options.length; i++) {
+                if (selectEl.options[i].value === dom) { selectEl.selectedIndex = i; break; }
+            }
+        } else {
+            subdomainInput.value = hostname;
+        }
+        subdomainInput.readOnly = true;
+        selectEl.disabled = true;
+        updatePreview();
+    } else {
+        subdomainInput.readOnly = false;
+        selectEl.disabled = false;
+        // New deploy: auto-generate subdomain from project name
+        const isAscii = /^[\x00-\x7F]*$/.test(projectName);
+        if (isAscii) {
+            subdomainInput.value = projectName.toLowerCase().replace(/\s/g, '-').replace(/_/g, '-');
+            updatePreview();
+        } else {
+            subdomainInput.value = `p${projectId}`;
+            previewEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span><span class="text-muted" style="font-size:0.8rem">URL 생성 중...</span>';
+            fetch(`/api/deploy/subdomain/${projectId}`).then(r => r.json()).then(data => {
+                if (data.subdomain) { subdomainInput.value = data.subdomain; updatePreview(); }
+            }).catch(() => updatePreview());
+        }
+    }
+
+    // Set up confirm button
+    const confirmBtn = document.getElementById('prod-deploy-confirm-btn');
+    const newBtn = confirmBtn.cloneNode(true);
+    confirmBtn.replaceWith(newBtn);
+    newBtn.addEventListener('click', async () => {
+        newBtn.disabled = true;
+        newBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>배포중...';
+        const selectedDomain = selectEl.value;
+        const customSubdomain = subdomainInput.value.trim();
+        if (!customSubdomain) {
+            showToast('서브도메인을 입력해주세요', 'warning');
+            newBtn.disabled = false;
+            newBtn.innerHTML = '<i class="bi bi-rocket me-1"></i>배포 시작';
+            return;
+        }
+        // Defense-in-depth: enforce ASCII subdomain rules even if the input was bypassed
+        if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(customSubdomain)) {
+            showToast('서브도메인은 영문 소문자/숫자/하이픈만 허용됩니다 (하이픈으로 시작/끝 불가)', 'warning');
+            newBtn.disabled = false;
+            newBtn.innerHTML = '<i class="bi bi-rocket me-1"></i>배포 시작';
+            return;
+        }
+
+        // Close modal immediately — prod deploy takes minutes (Lightsail creation)
+        bootstrap.Modal.getInstance(document.getElementById('prodDeployModal')).hide();
+        invalidateDetailCache(projectId);
+        showToast('Prod 배포를 시작합니다. 인프라 생성에 수 분 소요됩니다.', 'info');
+        loadDashboard();
+
+        try {
+            const res = await fetch('/api/deploy/trigger', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({project_id: projectId, environment: 'prod', domain: selectedDomain, subdomain: customSubdomain}),
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast('Prod 배포가 시작되었습니다', 'success');
+                loadDashboard();
+                // Keep detail panel in sync with the new prod deploy state
+                await refreshDetailContent(projectId);
+                if (data.deploy_data?.deployment_uuid) {
+                    pollDeployStatus(data.deploy_data.deployment_uuid, 'Prod', projectId);
+                }
+            } else {
+                showToast(`Prod 배포 실패: ${data.message}`, 'danger');
+            }
+        } catch (e) {
+            showToast(`Prod 배포 요청 실패: ${e}`, 'danger');
+        }
+    });
+
+    new bootstrap.Modal(document.getElementById('prodDeployModal')).show();
+}
+
+// ========== RC Deploy Modal ==========
+function updateRcDeployUrlPreview() {
+    const subdomain = document.getElementById('rc-deploy-subdomain-input')?.value || '';
+    const preview = document.getElementById('rc-deploy-url-preview');
+    if (preview) {
+        preview.textContent = subdomain ? `https://${subdomain}.rc.jan2s.ai` : '';
+    }
+}
+
+async function openRcDeployModal(projectId, projectName) {
+    document.getElementById('rc-deploy-project-name').textContent = projectName;
+    // dev와 schema 공유 정책 — 단일 schema 이름만 표시
+    document.getElementById('rc-deploy-schema-name').textContent = `p${projectId}_db`;
+
+    const subdomainInput = document.getElementById('rc-deploy-subdomain-input');
+
+    // 기존 rc_domain 있으면 사용 (재배포 시 동일 도메인 유지)
+    const p = dashboardProjects.find(x => x.project_id === projectId);
+    if (p?.rc_domain) {
+        // p.rc_domain은 풀 호스트(예: foo.rc.jan2s.ai). subdomain만 추출.
+        const host = p.rc_domain;
+        const suffix = '.rc.jan2s.ai';
+        subdomainInput.value = host.endsWith(suffix) ? host.slice(0, -suffix.length) : host.split('.')[0];
+        subdomainInput.readOnly = true;
+        updateRcDeployUrlPreview();
+    } else {
+        subdomainInput.readOnly = false;
+        const isAscii = /^[\x00-\x7F]*$/.test(projectName);
+        if (isAscii) {
+            subdomainInput.value = projectName.toLowerCase().replace(/[\s_]/g, '-').replace(/[^a-z0-9-]/g, '');
+            updateRcDeployUrlPreview();
+        } else {
+            subdomainInput.value = `p${projectId}`;
+            updateRcDeployUrlPreview();
+            fetch(`/api/deploy/subdomain/${projectId}`).then(r => r.json()).then(data => {
+                if (data.subdomain) { subdomainInput.value = data.subdomain; updateRcDeployUrlPreview(); }
+            }).catch(() => {});
+        }
+    }
+
+    // Wire confirm — clone to clear previous listeners
+    const confirmBtn = document.getElementById('rc-deploy-confirm-btn');
+    const newBtn = confirmBtn.cloneNode(true);
+    confirmBtn.replaceWith(newBtn);
+    newBtn.addEventListener('click', async () => {
+        newBtn.disabled = true;
+        newBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>배포중...';
+        const customSubdomain = subdomainInput.value.trim();
+        if (!customSubdomain) {
+            showToast('서브도메인을 입력해주세요', 'warning');
+            newBtn.disabled = false;
+            newBtn.innerHTML = '<i class="bi bi-shield-check me-1"></i>배포 시작';
+            return;
+        }
+        if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(customSubdomain)) {
+            showToast('서브도메인은 영문 소문자/숫자/하이픈만 허용됩니다 (하이픈으로 시작/끝 불가)', 'warning');
+            newBtn.disabled = false;
+            newBtn.innerHTML = '<i class="bi bi-shield-check me-1"></i>배포 시작';
+            return;
+        }
+
+        bootstrap.Modal.getInstance(document.getElementById('rcDeployModal')).hide();
+        invalidateDetailCache(projectId);
+        showToast('RC 배포를 시작합니다.', 'info');
+        loadDashboard();
+
+        try {
+            const res = await fetch('/api/deploy/trigger', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({project_id: projectId, environment: 'rc', subdomain: customSubdomain}),
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast('RC 배포가 시작되었습니다', 'success');
+                loadDashboard();
+                await refreshDetailContent(projectId);
+                if (data.deploy_data?.deployment_uuid) {
+                    pollDeployStatus(data.deploy_data.deployment_uuid, 'RC', projectId);
+                }
+            } else {
+                showToast(`RC 배포 실패: ${data.message}`, 'danger');
+            }
+        } catch (e) {
+            showToast(`RC 배포 요청 실패: ${e}`, 'danger');
+        }
+    });
+
+    new bootstrap.Modal(document.getElementById('rcDeployModal')).show();
+}
+
+async function cleanupRc(projectId, projectName) {
+    if (!confirm(`${projectName} 의 RC 앱과 RC 도메인 DNS 레코드를 제거합니다.\n\nDB 스키마(p${projectId}_db)는 DEV와 공유 중이므로 보존됩니다.\n계속하시겠습니까?`)) return;
+    try {
+        const res = await fetch(`/api/deploy/rc-cleanup/${projectId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) {
+            showToast('RC 앱이 삭제되었습니다', 'success');
+            invalidateDetailCache(projectId);
+            loadDashboard();
+            await refreshDetailContent(projectId);
+        } else {
+            showToast(`RC 삭제 실패: ${data.error || ''}`, 'danger');
+        }
+    } catch (e) {
+        showToast(`RC 삭제 요청 실패: ${e}`, 'danger');
+    }
+}
+
+// Re-fetch detail and replace the open detail panel content so any stale
+// button (e.g., a spinner left behind by a completed action) gets cleared.
+// Safe to call even when the detail panel is collapsed.
+async function refreshDetailContent(projectId) {
+    const contentEl = document.getElementById(`detail-content-${projectId}`);
+    if (!contentEl) return;
+    invalidateDetailCache(projectId);
+    try {
+        const res = await fetch(`/api/deploy/app-detail/${projectId}?refresh=true`);
+        const data = await res.json();
+        _detailCache[projectId] = { data, timestamp: Date.now() };
+        contentEl.innerHTML = renderDetailContent(projectId, data);
+    } catch (e) {
+        // Swallow — caller already showed a toast for the primary action
+    }
+}
+
+async function cleanupDev(projectId, projectName) {
+    if (!confirm(`${projectName}의 Dev 앱을 삭제하시겠습니까?\n(Coolify 앱 + DB 스키마)`)) return;
+    const btn = event.target.closest('button');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+    try {
+        const res = await fetch(`/api/deploy/dev-cleanup/${projectId}`, { method: 'DELETE' });
+        const data = await res.json();
+        showToast(data.success ? 'Dev 앱 삭제 완료' : 'Dev 앱 삭제 실패', data.success ? 'success' : 'danger');
+        invalidateDetailCache(projectId);
+        loadDashboard();
+        await refreshDetailContent(projectId);
+    } catch (e) {
+        showToast(`삭제 실패: ${e}`, 'danger');
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-trash me-1"></i>삭제'; }
+    }
+}
+
+async function cleanupProd(projectId, projectName) {
+    if (!confirm(`${projectName}의 Prod 리소스를 모두 삭제하시겠습니까?\n(Coolify 앱 + Lightsail 인스턴스 + DNS)`)) return;
+    const btn = event.target.closest('button');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+    try {
+        const res = await fetch(`/api/deploy/prod-cleanup/${projectId}`, { method: 'DELETE' });
+        const data = await res.json();
+        showToast(data.success ? 'Prod 리소스 삭제 완료' : 'Prod 리소스 삭제 중 일부 실패', data.success ? 'success' : 'warning');
+        invalidateDetailCache(projectId);
+        loadDashboard();
+        await refreshDetailContent(projectId);
+    } catch (e) {
+        showToast(`삭제 실패: ${e}`, 'danger');
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-trash me-1"></i>삭제'; }
+    }
+}
+
+// ========== Deploy Polling ==========
+function pollDeployStatus(deploymentUuid, envLabel, projectId) {
+    const poll = async () => {
+        try {
+            const res = await fetch(`/api/deploy/deployment-status/${deploymentUuid}`);
+            const data = await res.json();
+            if (data.status === 'finished' || data.status === 'failed') {
+                // Update DB table from Coolify API, then refresh dashboard
+                if (projectId) {
+                    try { await fetch(`/api/deploy/app-detail/${projectId}`); } catch {}
+                }
+                if (data.status === 'failed' && envLabel === 'Dev') {
+                    showToast('Dev 배포 실패 — 빌드 에러 자동 수정 중...', 'warning');
+                } else {
+                    showToast(`${envLabel} 배포 ${data.status === 'finished' ? '완료!' : '실패'}`, data.status === 'finished' ? 'success' : 'danger');
+                }
+                invalidateDetailCache(projectId);
+                loadDashboard();
+                // Refresh the open detail panel so its 재배포/삭제 buttons (which were
+                // disabled while deploy_status was in_progress) flip back to enabled.
+                if (projectId) await refreshDetailContent(projectId);
+            } else {
+                setTimeout(poll, 15000);
+            }
+        } catch { setTimeout(poll, 15000); }
+    };
+    setTimeout(poll, 15000);
+}
+
+// ========== Helpers ==========
+function toggleSort(key) {
+    if (currentSortKey === key) {
+        if (currentSortAsc) { currentSortAsc = false; }
+        else { currentSortKey = null; currentSortAsc = true; }
+    } else { currentSortKey = key; currentSortAsc = true; }
+    renderDashboard();
+}
+
+function renderActionButton(p) {
+    const isEvolution = p.project_name && p.project_name.includes('evolution');
+    if ((p.project_type === 'web' || p.project_type === 'api') && !isEvolution) {
+        return `<button class="btn btn-sm btn-primary" onclick="event.stopPropagation(); redeployProject(${p.project_id}, '${p.project_name}')"><i class="bi bi-rocket-takeoff me-1"></i>빌드 & 배포</button>`;
+    }
+    return '';
+}
+
+async function redeployProject(projectId, projectName) {
+    if (!confirm(`${projectName} 최신버전으로 CI + 배포를 실행하시겠습니까?`)) return;
+    const btn = event.target.closest('button');
+    const originalHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    try {
+        const res = await fetch('/api/ci/requests', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({project_id: projectId, commit_hash: 'HEAD'})
+        });
+        const data = await res.json();
+        if (res.ok) {
+            alert(`CI 요청 생성 완료 (ID: ${data.id})\nCI 통과 후 자동으로 배포됩니다.`);
+        } else {
+            alert(`CI 요청 실패: ${data.detail || '알 수 없는 오류'}`);
+        }
+        loadDashboard();
+    } catch (e) {
+        alert('CI 요청 실패: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+    }
+}
+
+function getTypeColor(t) { return t === 'web' ? 'info' : t === 'mobile' ? 'success' : 'secondary'; }
+function getTypeLabel(t) { return t === 'web' ? 'Web' : t === 'mobile' ? 'Mobile' : t === 'api' ? 'API' : t; }
+async function downloadApk(event, el) {
+    event.preventDefault();
+    event.stopPropagation();
+    const url = el.getAttribute('href');
+    try {
+        const res = await fetch(url, { method: 'HEAD' });
+        if (!res.ok) {
+            alert('APK 빌드가 아직 완료되지 않았습니다.');
+            return false;
+        }
+        window.location.href = url;
+    } catch {
+        alert('APK 다운로드에 실패했습니다.');
+    }
+    return false;
+}
+
+function getStatusColor(s) {
+    const m = {'개발실패':'danger','개발 중':'warning','테스트 중':'info','개발완료':'success','준비 중':'secondary'};
+    return m[s] || 'secondary';
+}
+function formatTime(iso) {
+    if (!iso) return '-';
+    return new Date(iso).toLocaleString('ko-KR', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'});
+}
+
+// Server uptime display
+let serverUptimeSeconds = 0;
+let uptimeIntervalId = null;
+
+async function loadServerUptime() {
+    try {
+        const res = await fetch('/api/admin/uptime');
+        const data = await res.json();
+        serverUptimeSeconds = data.uptime_seconds;
+        updateUptimeDisplay();
+        document.getElementById('server-uptime-badge').classList.remove('d-none');
+
+        // Start live ticker (update every second)
+        if (!uptimeIntervalId) {
+            uptimeIntervalId = setInterval(() => {
+                serverUptimeSeconds += 1;
+                updateUptimeDisplay();
+            }, 1000);
+        }
+    } catch (e) {
+        console.error('Error loading uptime:', e);
+    }
+}
+
+function updateUptimeDisplay() {
+    const total = Math.floor(serverUptimeSeconds);
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+
+    const parts = [];
+    if (days > 0) parts.push(`${days}일`);
+    if (hours > 0) parts.push(`${hours}시간`);
+    if (minutes > 0) parts.push(`${minutes}분`);
+    parts.push(`${seconds}초`);
+
+    document.getElementById('server-uptime-text').textContent = '가동시간: ' + parts.join(' ');
+}
+
+// ========== Init ==========
+loadDashboard();
+loadServerUptime();
+// Auto-refresh every 30 seconds
+setInterval(loadDashboard, 30000);
+// Re-sync uptime from server every 5 minutes
+setInterval(loadServerUptime, 300000);
+
+</script>
+{% endblock %}

@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}판정 비교 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<style>
+  .cp-crit { font-size: 1.1rem; font-weight: 600; }
+  .cp-request { white-space: pre-wrap; font-size: .85rem; max-height: 22vh; overflow-y: auto; background: #f8f9fa; border-radius: 6px; padding: 8px 10px; }
+  .cp-side { border: 2px solid #dee2e6; border-radius: 8px; padding: 12px; height: 100%; }
+  .cp-side.picked { border-color: #198754; background: #f3fbf6; }
+  .cp-evidence { font-size: .95rem; white-space: pre-wrap; margin: 8px 0; }
+  .ae-file { border: 1px solid #dee2e6; border-radius: 6px; margin-bottom: 8px; }
+  .ae-file-head { background: #f1f3f5; padding: 4px 8px; font-family: monospace; font-size: .8rem; cursor: pointer; border-bottom: 1px solid #dee2e6; }
+  .ae-diff { width: 100%; border-collapse: collapse; font-family: SFMono-Regular, Menlo, monospace; font-size: .75rem; }
+  .ae-diff td { padding: 0 6px; vertical-align: top; white-space: pre-wrap; word-break: break-all; }
+  .ae-diff td.ln { width: 1%; min-width: 38px; text-align: right; color: #adb5bd; user-select: none; white-space: nowrap; }
+  .ae-diff tr.add td.code { background: #e6ffec; } .ae-diff tr.del td.code { background: #ffebe9; }
+  .ae-diff tr.hunk td { background: #ddf4ff; color: #57606a; }
+  .ae-diff mark { background: #ffe066; padding: 0; }
+  .ae-kbd { font-size: .75rem; color: #6c757d; } .ae-kbd kbd { font-size: .7rem; }
+</style>
+
+<div class="d-flex align-items-center flex-wrap gap-3 mb-1">
+  <h4 class="mb-0"><i class="bi bi-layout-split me-2"></i>판정 비교</h4>
+  <span id="cp-progress" class="small"></span>
+  <label class="small ms-2"><input type="checkbox" id="cp-todo"> 미완료만</label>
+</div>
+<div class="small text-muted mb-1">두 판정기가 「미충족」인지 아닌지로 갈린 기준만 나옵니다. 어느 설명이 맞는지만 고르세요 — 코드를 다 읽을 필요는 없습니다.</div>
+<div class="small mb-2" id="cp-metrics"></div>
+<div class="d-flex align-items-center gap-2 mb-2 small">
+  <button class="btn btn-sm btn-outline-secondary" id="cp-prev" title="이전 (k)">&larr;</button>
+  <span id="cp-pos" class="fw-semibold"></span>
+  <button class="btn btn-sm btn-outline-secondary" id="cp-next" title="다음 (j)">&rarr;</button>
+  <span id="cp-saved" class="text-success ms-2"></span>
+  <span class="ae-kbd ms-auto"><kbd>1</kbd> A 가 맞다 <kbd>2</kbd> B 가 맞다 <kbd>3</kbd> 둘 다 틀렸다 <kbd>4</kbd> 모르겠다 · <kbd>j</kbd>/<kbd>k</kbd> 다음/이전 — 누르는 즉시 저장</span>
+</div>
+
+<div id="cp-empty" class="text-muted d-none"></div>
+<div id="cp-item" class="d-none">
+  <div class="small text-muted" id="cp-meta"></div>
+  <div class="cp-crit mb-2" id="cp-crit"></div>
+  <details class="mb-3"><summary class="small">요청 원문</summary><div class="cp-request mt-1" id="cp-request"></div></details>
+  <div class="row g-3" id="cp-sides"></div>
+  <textarea class="form-control form-control-sm mt-3" id="cp-note" rows="1" placeholder="메모 (선택)"></textarea>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/eval_diff.js"></script>
+<script>
+(() => {
+  const {esc, parseDiff, renderFile, bindFolds, termsOf, termRegex} = window.EvalDiff;
+  const LABEL = {met: '충족', not_met: '미충족', unclear: '판단 불가'};
+  const COLOR = {met: 'success', not_met: 'danger', unclear: 'secondary'};
+  const KEYS = {Digit1: 'A', Digit2: 'B', Digit3: 'neither', Digit4: 'unknown',
+                Numpad1: 'A', Numpad2: 'B', Numpad3: 'neither', Numpad4: 'unknown'};
+  const $ = id => document.getElementById(id);
+  const ls = {
+    get(k, d) { try { const v = localStorage.getItem('compare.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('compare.' + k, JSON.stringify(v)); } catch (e) {} },
+  };
+  let list = [], pos = 0, cur = null, busy = false, opening = 0, advance = null;
+
+  async function api(url, opts) {
+    const r = await fetch(url, opts);
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || r.status); }
+    return r.json();
+  }
+  const pct = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
+
+  function showHead(d) {
+    $('cp-progress').innerHTML = `비교 <b>${d.done}</b> / ${d.total}` + (d.held_for_blind ? ` · 블라인드 대기 ${d.held_for_blind}` : '');
+    $('cp-metrics').innerHTML = `두 판정기 일치율 <b>${pct(d.agreement)}</b> (기준 ${d.criteria}) · ` +
+      `충족 판정의 인용 코드가 diff 에 있음 <b>${pct(d.quote.share)}</b> (n=${d.quote.met_with_quotes})`;
+  }
+
+  async function loadList() {
+    const d = await api('/api/eval/acceptance/compare/targets');
+    showHead(d);
+    list = $('cp-todo').checked ? d.targets.filter(t => !t.answered) : d.targets;
+    const last = ls.get('last', null);
+    const i = list.findIndex(t => `${t.case_id}|${t.index}` === last);
+    pos = i >= 0 ? i : Math.min(ls.get('pos', 0), Math.max(0, list.length - 1));
+    await openItem();
+  }
+
+  async function openItem() {
+    $('cp-empty').classList.toggle('d-none', list.length > 0);
+    $('cp-item').classList.toggle('d-none', list.length === 0);
+    $('cp-pos').textContent = list.length ? `${pos + 1} / ${list.length}` : '0 / 0';
+    if (!list.length) { $('cp-empty').textContent = '비교할 항목이 없습니다 — 두 모델의 판정(run --judge-only --model …)이 모두 있어야 합니다.'; return; }
+    const t = list[pos], ticket = ++opening;
+    ls.set('last', `${t.case_id}|${t.index}`); ls.set('pos', pos);
+    const got = await api(`/api/eval/acceptance/compare/item?id=${encodeURIComponent(t.case_id)}&i=${t.index}`);
+    if (ticket !== opening) return;
+    cur = got;
+    $('cp-meta').textContent = `티켓 #${cur.ticket_id} · p${cur.project} · 기준 ${cur.index + 1}`;
+    $('cp-crit').textContent = cur.criterion;
+    $('cp-request').textContent = cur.request_text || '';
+    $('cp-note').value = cur.note || '';
+    renderSides();
+  }
+
+  function renderSides() {
+    const re = termRegex(termsOf(cur.criterion));
+    $('cp-sides').innerHTML = ['A', 'B'].map((s, k) => {
+      const v = cur.sides[s];
+      const files = parseDiff(v.evidence_diff);
+      return `<div class="col-md-6"><div class="cp-side ${cur.pick === s ? 'picked' : ''}">
+        <div class="d-flex align-items-center gap-2"><b>${s}</b>
+          <span class="badge bg-${COLOR[v.status]}">${LABEL[v.status]}</span>
+          <button type="button" class="btn btn-sm ${cur.pick === s ? 'btn-success' : 'btn-outline-success'} ms-auto" data-p="${s}">${k + 1}. ${s} 가 맞다</button></div>
+        <div class="cp-evidence">${esc(v.evidence || '(근거 없음)')}</div>
+        ${v.missing_quotes.length ? `<div class="small text-warning-emphasis mb-1">⚠️ 이 설명이 인용한 코드가 diff 에 없음: ${v.missing_quotes.map(esc).join(', ')}</div>` : ''}
+        ${files.length ? `<details><summary class="small">근거가 가리킨 코드 보기 (${files.map(f => esc(f.name.split('/').pop())).join(', ')})</summary>
+          <div class="mt-2" id="cp-ev-${s}">${files.map((f, i) => renderFile(f, i, 'cp' + s, re)).join('')}</div></details>` : '<div class="small text-muted">가리킨 파일 없음</div>'}
+      </div></div>`;
+    }).join('') + `<div class="col-12 d-flex gap-2">
+      <button type="button" class="btn btn-sm ${cur.pick === 'neither' ? 'btn-dark' : 'btn-outline-secondary'}" data-p="neither">3. 둘 다 틀렸다</button>
+      <button type="button" class="btn btn-sm ${cur.pick === 'unknown' ? 'btn-secondary' : 'btn-outline-secondary'}" data-p="unknown">4. 모르겠다 (답으로 세지 않음)</button></div>`;
+    $('cp-sides').querySelectorAll('[data-p]').forEach(b => b.onclick = () => pick(b.dataset.p));
+    bindFolds($('cp-sides'));
+  }
+
+  async function post(body) {
+    const id = cur.case_id, i = cur.index;
+    const d = await api(`/api/eval/acceptance/compare/item?id=${encodeURIComponent(id)}&i=${i}`,
+      {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    $('cp-saved').textContent = '저장됨 ' + new Date().toLocaleTimeString();
+    const t = list.find(x => x.case_id === id && x.index === i);
+    if (t) t.answered = !!d.pick && d.pick !== 'unknown';
+    if (!cur || cur.case_id !== id || cur.index !== i) return false;
+    cur.pick = d.pick; cur.note = d.note;
+    return true;
+  }
+
+  async function pick(p) {
+    if (!cur || busy) return;
+    busy = true;
+    let same;
+    try { same = await post({pick: cur.pick === p ? null : p}); }    // the same choice again clears it
+    catch (e) { alert('저장하지 못했습니다: ' + e.message); return; }
+    finally { busy = false; }
+    if (!same) return;
+    renderSides();
+    try { showHead(await api('/api/eval/acceptance/compare/targets')); } catch (e) {}
+    clearTimeout(advance);
+    if (cur.pick) advance = setTimeout(() => move(1), 200);
+  }
+
+  $('cp-note').onchange = async () => { try { await post({note: $('cp-note').value}); } catch (e) { alert('메모를 저장하지 못했습니다: ' + e.message); } };
+
+  function move(d) {
+    if (!list.length) return;
+    const n = Math.min(list.length - 1, Math.max(0, pos + d));
+    if (n !== pos) { pos = n; openItem(); }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.isComposing || e.target.closest('textarea, input, select') || e.metaKey || e.ctrlKey || e.altKey || !cur) return;
+    if (KEYS[e.code]) { pick(KEYS[e.code]); e.preventDefault(); }
+    else if (e.code === 'KeyJ') move(1);
+    else if (e.code === 'KeyK') move(-1);
+  });
+  $('cp-prev').onclick = () => move(-1);
+  $('cp-next').onclick = () => move(1);
+  $('cp-todo').checked = ls.get('todo', true);
+  $('cp-todo').onchange = () => { $('cp-todo').blur(); ls.set('todo', $('cp-todo').checked); loadList(); };
+
+  loadList().catch(e => { $('cp-empty').classList.remove('d-none'); $('cp-empty').textContent = '불러오지 못했습니다: ' + e.message; });
+})();
+</script>
+{% endblock %}

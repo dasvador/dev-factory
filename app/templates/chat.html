@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}대화하기 - Renaissance Factory{% endblock %}
+
+{% block content %}
+{% if user %}
+<style>
+  /* flex-wrap:nowrap pins both columns to the row's fixed height; min-height:0 then
+     lets the columns shrink so their inner overflow scrolls instead of growing the
+     layout (which otherwise pushes the composer off-screen and breaks auto-scroll).
+     Verified in a headless-browser harness — min-height:0 alone is NOT enough while
+     the row stays flex-wrap:wrap (Bootstrap's .row default). */
+  #chat-layout { height: calc(100vh - 150px); margin-bottom: 16px; flex-wrap: nowrap; }
+  #chat-layout > .col-9 { min-height: 0; }
+  #conv-list-pane { border-right: 1px solid #e5e7eb; overflow-y: auto; min-height: 0; }
+  #conv-list .conv-item { cursor: pointer; border-radius: 6px; padding: 8px 10px; }
+  #conv-list .conv-item:hover { background: #f1f3f5; }
+  #conv-list .conv-item.active { background: #e7f1ff; }
+  #chat-messages { overflow-y: auto; min-height: 0; padding: 16px; background: #f8f9fb; }
+  .msg-row { display: flex; margin-bottom: 14px; }
+  .msg-row.user { justify-content: flex-end; }
+  .bubble { max-width: 76%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+  .msg-row.user .bubble { background: #2f80ed; color: #fff; border-bottom-right-radius: 4px; }
+  .msg-row.assistant .bubble { background: #fff; border: 1px solid #e5e7eb; border-bottom-left-radius: 4px; }
+  .msg-row .avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: 0 0 32px; }
+  .msg-row.assistant .avatar { background: #111827; color: #fff; margin-right: 8px; }
+  .ticket-card { margin-top: 8px; background: #eaffea; border: 1px solid #b6e3b6; border-radius: 8px; padding: 10px 12px; font-size: 0.92rem; }
+  .bubble pre { background: #0d1117; color: #e6edf3; padding: 10px; border-radius: 6px; overflow-x: auto; }
+  .bubble code { background: rgba(135,131,120,.15); padding: 1px 4px; border-radius: 4px; }
+  .msg-row.user .bubble code { background: rgba(255,255,255,.25); }
+  /* RAG 출처 카드: 말풍선 오른쪽 좁은 flex 칸에서 깨진 OCR 스니펫이 세로로 쏟아지지 않게 너비 고정 + 줄 클램프 */
+  .rag-sources { flex: 0 0 220px; max-width: 220px; align-self: flex-start; margin-left: 8px; }
+  .rag-snippet { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .chat-attach-thumb { width: 60px; height: 60px; object-fit: cover; border-radius: 4px; }
+  .chat-status { color: #6b7280; font-size: 0.85rem; font-style: italic; margin: 2px 0 10px 40px; }
+  /* KB저장 상태: 파란 말풍선 안이 아니라 그 아래 우측에 작은 캡션으로(밝은 배경=색 텍스트 가독) */
+  .kb-msg-status { text-align: right; font-size: 0.78rem; margin: -8px 2px 12px 0; }
+  #code-mode-toggle { white-space: nowrap; flex: 0 0 auto; }
+  #code-mode-toggle.active { background: #111827; color: #fff; border-color: #111827; }
+  #code-mode-toggle:disabled { opacity: 0.5; }
+  #kb-save-toggle { white-space: nowrap; flex: 0 0 auto; }
+  #kb-save-toggle.active { background: #0d6efd; color: #fff; border-color: #0d6efd; }
+  #kb-save-toggle:disabled { opacity: 0.5; }
+  #chat-attach-input ~ *, .chat-composer-btn { flex: 0 0 auto; }
+  #chat-project-select { max-width: 240px; }
+  #chat-project-select.needs-project { border-color: #dc3545; box-shadow: 0 0 0 .2rem rgba(220,53,69,.25); }
+</style>
+
+<div id="chat-layout" class="row g-0 mt-2 border rounded bg-white">
+  <!-- Conversation list -->
+  <div id="conv-list-pane" class="col-3 d-flex flex-column p-2">
+    <button id="new-conv-btn" class="btn btn-primary btn-sm mb-2"><i class="bi bi-plus-lg me-1"></i>새 대화</button>
+    <div id="conv-list" class="flex-grow-1"></div>
+    <div class="border-top pt-2 small text-muted d-flex align-items-center justify-content-between">
+      <span class="text-truncate" title="{{ user.email }}">{{ user.name }}</span>
+      <a href="/auth/logout" class="btn btn-sm btn-outline-secondary py-0"><i class="bi bi-box-arrow-right"></i></a>
+    </div>
+  </div>
+
+  <!-- Chat pane -->
+  <div class="col-9 d-flex flex-column">
+    <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+      <strong><i class="bi bi-chat-dots me-1"></i>대화하기</strong>
+      <div class="d-flex align-items-center gap-2">
+        <!-- New conversation: pick the project here (chat is independent of the navbar). -->
+        <select id="chat-project-select" class="form-select form-select-sm"></select>
+        <!-- Open conversation: project is fixed at creation, shown read-only. -->
+        <span id="chat-project-badge" class="badge bg-light text-dark border" style="display:none"></span>
+        <!-- 지식베이스(RAG) 관리: URL 추가 + 소스 목록/삭제/검색토글 -->
+        <button id="kb-manage-btn" class="btn btn-outline-secondary btn-sm" title="지식베이스 관리 (문서/URL 적재)">
+          <i class="bi bi-journals"></i> 지식베이스
+        </button>
+      </div>
+    </div>
+    <div id="chat-messages" class="flex-grow-1">
+      <div id="chat-empty" class="text-center text-muted mt-5">
+        <i class="bi bi-chat-square-text" style="font-size:2rem"></i>
+        <p class="mt-2">상단에서 프로젝트를 고른 뒤 새 대화를 시작하세요. 맥락을 기억하며, "등록해줘"라고 하면 티켓도 만들어 드립니다.</p>
+        <p class="small text-muted mt-2"><i class="bi bi-search me-1"></i>저장소를 직접 열어 <strong>실제 소스 코드와 DB를 근거</strong>로 답합니다. (프로젝트 선택 필요, 첫 응답이 조금 느릴 수 있어요)</p>
+      </div>
+    </div>
+    <div class="border-top p-2">
+      <div id="chat-attach-preview" class="d-flex flex-wrap gap-2 mb-2"></div>
+      <div class="d-flex align-items-end gap-2">
+        <label class="btn btn-outline-secondary btn-sm mb-0" title="파일 첨부">
+          <i class="bi bi-paperclip"></i>
+          <input id="chat-attach-input" type="file" multiple hidden>
+        </label>
+        <!-- 코드 분석은 항상 ON으로 동작(끄기 불필요) — 버튼은 숨기되 JS 상태 로직은 유지. -->
+        <button id="code-mode-toggle" type="button" class="btn btn-outline-secondary btn-sm mb-0" hidden
+                title="코드 분석: 저장소를 클론해 실제 소스/DB를 직접 확인합니다">
+          <i class="bi bi-search"></i> 코드 분석
+        </button>
+        <button id="kb-save-toggle" type="button" class="btn btn-outline-secondary btn-sm mb-0"
+                title="KB 저장: 첨부 파일을 이 프로젝트의 RAG 지식베이스에 영구 적재합니다 (끄면 이번 대화에만 사용)">
+          <i class="bi bi-journal-plus"></i> KB 저장
+        </button>
+        <textarea id="chat-input" class="form-control" rows="1" placeholder="메시지를 입력하세요 (Shift+Enter 줄바꿈)" style="resize:none; max-height:160px"></textarea>
+        <button id="chat-send-btn" class="btn btn-primary"><i class="bi bi-send"></i></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 지식베이스(RAG) 관리 모달 -->
+<div class="modal fade" id="kb-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title mb-0"><i class="bi bi-journals me-1"></i>지식베이스
+          <span id="kb-modal-project" class="text-muted small ms-1"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="kb-need-project" class="alert alert-warning small mb-0" style="display:none">
+          먼저 상단에서 프로젝트를 선택하세요. 지식베이스는 이름 있는 컬렉션 단위이며, 프로젝트가 참조하는 컬렉션은 설정 → 지식베이스에서 고릅니다.
+        </div>
+        <div id="kb-content" style="display:none">
+          <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text"><i class="bi bi-link-45deg"></i> URL</span>
+            <input id="kb-url-input" type="url" class="form-control" placeholder="https://… (문서/기사 주소)">
+            <button id="kb-url-add" class="btn btn-primary">추가</button>
+          </div>
+          <div class="input-group input-group-sm mb-1">
+            <span class="input-group-text"><i class="bi bi-cloud-arrow-up"></i> 대용량 파일</span>
+            <input id="kb-file-input" type="file" class="form-control">
+            <button id="kb-file-add" class="btn btn-primary">업로드</button>
+          </div>
+          <div id="kb-upload-progress" class="progress mb-1" style="display:none;height:6px">
+            <div class="progress-bar" role="progressbar" style="width:0%"></div>
+          </div>
+          <div class="small text-muted mb-2">
+            작은 파일은 채팅 작성창의 <i class="bi bi-journal-plus"></i> <strong>KB 저장</strong>을 켜고 보내면 적재됩니다.
+            500MB가 넘는 큰 파일은 위 <strong>대용량 파일</strong>로 올리세요(브라우저→S3 직접 업로드).
+          </div>
+          <div class="input-group input-group-sm mb-1">
+            <span class="input-group-text"><i class="bi bi-search"></i> 검색 테스트</span>
+            <input id="kb-search-input" type="text" class="form-control" placeholder="질의를 입력해 검색 결과(top-k)를 확인 (배포 전 검증)">
+            <button id="kb-search-btn" class="btn btn-outline-primary">검색</button>
+          </div>
+          <div id="kb-search-results" class="small mb-2"></div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle small mb-0">
+              <thead><tr>
+                <th>제목/출처</th><th>유형</th><th>상태</th><th class="text-end">청크</th>
+                <th>업로더</th><th class="text-center">검색</th><th></th>
+              </tr></thead>
+              <tbody id="kb-source-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="kb-refresh" type="button" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-clockwise"></i> 새로고침</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-6 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body text-center p-4">
+                <h4 class="card-title mb-3"><i class="bi bi-chat-dots me-2"></i>대화하기</h4>
+                {% if error == 'domain' %}
+                    <div class="alert alert-danger" role="alert">
+                        <i class="bi bi-x-circle-fill me-1"></i>이 계정으로는 접근할 수 없습니다(인증된 이메일, 허용된 도메인만).
+                    </div>
+                {% elif error == 'oauth' %}
+                    <div class="alert alert-warning" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>로그인 처리 중 오류가 발생했습니다. 다시 시도해 주세요.
+                    </div>
+                {% endif %}
+                <p class="text-muted mb-4">이 페이지는 로그인이 필요합니다.</p>
+                <a href="/auth/google?next=/chat" class="btn btn-primary">
+                    <i class="bi bi-google me-1"></i>Google로 로그인
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if user %}
+<script src="/static/js/chat.js?v=20260713c"></script>
+{% endif %}
+{% endblock %}

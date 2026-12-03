@@ -1,0 +1,99 @@
+
+> factory-ts-app@1.0.0 test
+> npm test --workspaces --if-present
+
+
+> api@1.0.0 test
+> vitest run
+
+
+ RUN  v3.2.7 /w/api
+
+ ✓ test/csrf.test.ts (3 tests) 3ms
+ ✓ test/deleteOldMemos.test.ts (10 tests) 22ms
+ ✓ test/db.test.ts (12 tests) 111ms
+ ✓ test/app.test.ts (7 tests) 397ms
+ ❯ test/memos.test.ts (23 tests | 1 failed) 589ms
+   ✓ 메모 API 인증 보호 > 세션 쿠키가 없으면 GET 은 401 을 반환한다 228ms
+   ✓ 메모 API 인증 보호 > 만료된(없는) 세션이면 401 을 반환한다 24ms
+   ✓ 메모 API 인증 보호 > 세션 쿠키가 없으면 POST 는 401 을 반환한다 36ms
+   × 메모 API 인증 보호 > 세션 쿠키가 없으면 DELETE 는 401 을 반환한다 27ms
+     → expected 403 to be 401 // Object.is equality
+   ✓ 메모 API 인증 보호 > 다른 origin 의 POST 는 403 을 반환한다(CSRF) 15ms
+   ✓ 메모 API 인증 보호 > Origin/Referer 가 없는 DELETE 는 403 을 반환한다(fail-closed) 19ms
+   ✓ GET /api/memos > 목록을 내림차순으로 반환한다 17ms
+   ✓ GET /api/memos > limit 과 offset 쿼리 파라미터를 사용한다 12ms
+   ✓ GET /api/memos > limit 이 100 을 초과하면 400 을 반환한다 17ms
+   ✓ GET /api/memos > 빈 목록을 반환한다 21ms
+   ✓ GET /api/memos > DB 오류 시 500 과 한국어 메시지를 반환한다 16ms
+   ✓ POST /api/memos > 새 메모를 현재 사용자 소유로 생성하고 201 로 반환한다 15ms
+   ✓ POST /api/memos > title 이 없으면 400 을 반환한다 16ms
+   ✓ POST /api/memos > content 가 없으면 400 을 반환한다 13ms
+   ✓ POST /api/memos > title 이 빈 문자열이면 400 을 반환한다 11ms
+   ✓ POST /api/memos > 허용되지 않은 추가 필드가 있으면 400 을 반환한다 17ms
+   ✓ POST /api/memos > user_id 를 바디로 넘겨 소유자를 바꿀 수 없다 12ms
+   ✓ POST /api/memos > DB 오류 시 500 과 한국어 메시지를 반환한다 12ms
+   ✓ DELETE /api/memos/:id > 내 메모를 삭제하고 204 를 반환한다 12ms
+   ✓ DELETE /api/memos/:id > 존재하지 않는 ID 는 404 를 반환한다 10ms
+   ✓ DELETE /api/memos/:id > 다른 사용자의 메모는 404 를 반환한다(존재를 노출하지 않음) 11ms
+   ✓ DELETE /api/memos/:id > id 가 0 이하이면 400 을 반환한다 13ms
+   ✓ DELETE /api/memos/:id > DB 오류 시 500 과 한국어 메시지를 반환한다 13ms
+ ❯ test/auth.test.ts (23 tests | 11 failed) 1066ms
+   ✓ POST /api/auth/signup > 가입에 성공하면 201 과 세션 쿠키를 돌려준다  308ms
+   × POST /api/auth/signup > 이메일을 소문자로 정규화하고 비밀번호는 해시로 저장한다 26ms
+     → undefined is not iterable (cannot read property Symbol(Symbol.iterator))
+   × POST /api/auth/signup > 세션 토큰 원문은 저장하지 않고 sha256 해시만 저장한다 65ms
+     → expected 1 to be 3 // Object.is equality
+   × POST /api/auth/signup > 이미 쓰는 이메일이면 409 를 반환한다 76ms
+     → expected 201 to be 409 // Object.is equality
+   ✓ POST /api/auth/signup > 유출된 비밀번호는 400 으로 거절한다 14ms
+   ✓ POST /api/auth/signup > 이메일 형식이 아니면 400 을 반환한다 22ms
+   ✓ POST /api/auth/signup > 비밀번호가 8자 미만이면 400 을 반환한다 14ms
+   ✓ POST /api/auth/signup > 허용되지 않은 추가 필드가 있으면 400 을 반환한다 12ms
+   ✓ POST /api/auth/signup > 다른 origin 의 요청은 403 을 반환한다(CSRF) 16ms
+   × POST /api/auth/signup > DB 오류 시 500 과 한국어 메시지를 반환한다 69ms
+     → expected 409 to be 500 // Object.is equality
+   × POST /api/auth/login > 올바른 자격증명이면 200 과 세션 쿠키를 돌려준다 60ms
+     → expected 500 to be 200 // Object.is equality
+   ✓ POST /api/auth/login > 비밀번호가 틀리면 401 을 반환한다 94ms
+   ✓ POST /api/auth/login > 없는 계정도 같은 401 메시지를 반환한다(계정 존재 노출 방지) 53ms
+   ✓ POST /api/auth/login > 다른 origin 의 요청은 403 을 반환한다(CSRF) 52ms
+   × POST /api/auth/login > DB 오류 시 500 과 한국어 메시지를 반환한다 95ms
+     → expected 200 to be 500 // Object.is equality
+   × POST /api/auth/logout > 세션을 무효화하고 쿠키를 만료시킨다 13ms
+     → expected 500 to be 200 // Object.is equality
+   ✓ POST /api/auth/logout > 세션 쿠키가 없어도 200 으로 응답한다(멱등) 10ms
+   ✓ POST /api/auth/logout > 다른 origin 의 요청은 403 을 반환한다(CSRF) 10ms
+   × POST /api/auth/logout > DB 오류 시 500 을 반환한다 11ms
+     → expected 200 to be 500 // Object.is equality
+   × GET /api/auth/me > 유효한 세션이면 사용자를 반환한다 10ms
+     → expected 500 to be 200 // Object.is equality
+   ✓ GET /api/auth/me > 쿠키가 없으면 401 을 반환한다 10ms
+   × GET /api/auth/me > 만료된 세션이면 401 과 함께 쿠키를 지운다 13ms
+     → expected 200 to be 401 // Object.is equality
+   × GET /api/auth/me > DB 오류 시 500 을 반환한다 12ms
+     → expected 401 to be 500 // Object.is equality
+
+ Test Files  2 failed | 4 passed (6)
+      Tests  12 failed | 66 passed (78)
+   Start at  01:49:05
+   Duration  2.28s (transform 951ms, setup 0ms, collect 2.53s, tests 2.19s, environment 1ms, prepare 1.14s)
+
+
+> web@1.0.0 test
+> vitest run
+
+
+ RUN  v3.2.7 /w/web
+
+ ✓ src/test/auth.test.tsx (9 tests) 103ms
+ ✓ src/test/App.test.tsx (8 tests) 190ms
+ ✓ src/test/LoginPage.test.tsx (9 tests) 236ms
+ ✓ src/test/SignupPage.test.tsx (9 tests) 279ms
+ ✓ src/test/HomePage.test.tsx (16 tests) 354ms
+
+ Test Files  5 passed (5)
+      Tests  51 passed (51)
+   Start at  01:49:07
+   Duration  3.08s (transform 534ms, setup 1.13s, collect 2.31s, tests 1.16s, environment 8.45s, prepare 615ms)
+

@@ -1,0 +1,166 @@
+[
+  {
+    "file": "p80_20260706_artifacts_dir_exists.json",
+    "app": "jang2su-dev-p80",
+    "deployment_uuid": "fuzf1bfjqch4p5smcqyqhh3s",
+    "status": "failed",
+    "commit": "59004d88",
+    "created_kst": "2026-07-06 16:16:15 KST",
+    "duration_sec": 52,
+    "bytes": 6922,
+    "failed_block_lines": 15,
+    "marker_line_from_end": {
+      "artifacts_exists": 14
+    },
+    "expect_classify": "retryable",
+    "marker": "clone_repository: destination path '/artifacts/...' already exists",
+    "note": "Coolify 측 잔재 디렉토리. 빌드 이전 단계(clone)에서 죽는다. 재시도로 풀린다."
+  },
+  {
+    "file": "p91_20260730_npm_ci_lockfile.json",
+    "app": "jang2su-dev-p91",
+    "deployment_uuid": "vb7apkh9kh2jrcianxgaor5w",
+    "status": "failed",
+    "commit": "57a0691a",
+    "created_kst": "2026-07-30 12:15:15 KST",
+    "duration_sec": 27,
+    "bytes": 17601,
+    "failed_block_lines": 99,
+    "marker_line_from_end": {
+      "npm_error": 25,
+      "lock_file": 57
+    },
+    "expect_classify": "deterministic",
+    "marker": "npm error / Missing: ... from lock file",
+    "note": "package.json 만 고치고 lock 재생성 안 함. 재시도로 절대 안 나음. 접두사는 'npm ERR!' 가 아니라 'npm error' (npm 10+). 실측 9건에 'npm ERR!' 는 0건."
+  },
+  {
+    "file": "p70dev_20260731_disk_full.json",
+    "app": "jang2su-dev-p70",
+    "deployment_uuid": "x9bboifofh6wob12cgqizxys",
+    "status": "failed",
+    "commit": "e1e6030e",
+    "created_kst": "2026-07-31 06:28:49 KST",
+    "duration_sec": 116,
+    "bytes": 19955,
+    "failed_block_lines": 84,
+    "marker_line_from_end": {
+      "disk_full": 25
+    },
+    "expect_classify": "retryable",
+    "marker": "No space left on device",
+    "note": "공유 dev 호스트 디스크 고갈. ⚠️ 이 1건이 'docker cleanup 빈도를 낮추자' 는 처방을 뒤집는다 — 디스크는 이미 빠듯하다. 청소 직후 캐시 재구축(429)과 청소 부족(디스크 풀)은 서로 반대 방향의 압력이다."
+  },
+  {
+    "file": "p70prod_20260814_0834_ssh_reset.json",
+    "app": "jang2su-p70",
+    "deployment_uuid": "my4i9jmtortfwcoilss8i9rn",
+    "status": "failed",
+    "commit": "23c3eed9",
+    "created_kst": "2026-08-14 08:34:16 KST",
+    "duration_sec": 432,
+    "bytes": 50811,
+    "failed_block_lines": 107,
+    "marker_line_from_end": {
+      "ssh_reset": 3
+    },
+    "expect_classify": "retryable",
+    "marker": "kex_exchange_identification: read: Connection reset by peer / banner exchange",
+    "note": "⭐ exit 255 가 SSH 연결 실패라는 것을 문자로 증명하는 유일한 로그. 'SSH connection failed. Retrying... (Attempt 2/3, waiting 4s)' 도 있다 — Coolify 는 연결 '설정' 만 3회 재시도하고 빌드는 재시도하지 않는다. PROD 앱."
+  },
+  {
+    "file": "p70prod_20260814_0852_server_not_functional.json",
+    "app": "jang2su-p70",
+    "deployment_uuid": "wyqj3ec3245dm1bjazhpkoj6",
+    "status": "failed",
+    "commit": "HEAD",
+    "created_kst": "2026-08-14 08:52:36 KST",
+    "duration_sec": null,
+    "bytes": 1132,
+    "failed_block_lines": 13,
+    "marker_line_from_end": {
+      "ssh_reset": 1,
+      "server_not_functional": 13
+    },
+    "expect_classify": "retryable",
+    "marker": "Deployment failed: Server is not functional.",
+    "note": "Coolify 가 서버를 도달 불가로 판정. 위 건의 18분 뒤. PROD 앱."
+  },
+  {
+    "file": "p70dev_20260814_1025_exit255.json",
+    "app": "jang2su-dev-p70",
+    "deployment_uuid": "t124kc9gfp6aka1rs8pzl9to",
+    "status": "failed",
+    "commit": "8d70cef1",
+    "created_kst": "2026-08-14 10:25:21 KST",
+    "duration_sec": 119,
+    "bytes": 19822,
+    "failed_block_lines": 86,
+    "marker_line_from_end": {},
+    "expect_classify": "retryable",
+    "marker": "(없음 — 로그 절단)",
+    "note": "exit 255, 마커 없음."
+  },
+  {
+    "file": "p70dev_20260817_nixpkgs_429.json",
+    "app": "jang2su-dev-p70",
+    "deployment_uuid": "kqfk16yslyd9qpjdw8t6ha6d",
+    "status": "failed",
+    "commit": "c4ed05d9",
+    "created_kst": "2026-08-17 23:19:49 KST",
+    "duration_sec": 52,
+    "bytes": 24533,
+    "failed_block_lines": 118,
+    "marker_line_from_end": {
+      "429": 26
+    },
+    "expect_classify": "retryable",
+    "marker": "429: Too Many Requests (github.com/NixOS/nixpkgs archive)",
+    "note": "docker cleanup(23:00 KST) 19분 뒤. 빌드 캐시가 지워져 nixpkgs 를 새로 받다가 GitHub rate limit."
+  },
+  {
+    "file": "p70dev_20260820_1054_exit255.json",
+    "app": "jang2su-dev-p70",
+    "deployment_uuid": "oiqen2blnj396p9a5ep5omw9",
+    "status": "failed",
+    "commit": "ee15f315",
+    "created_kst": "2026-08-20 10:54:19 KST",
+    "duration_sec": 119,
+    "bytes": 19918,
+    "failed_block_lines": 87,
+    "marker_line_from_end": {},
+    "expect_classify": "retryable",
+    "marker": "(없음 — TypeScript 검사 중 절단)",
+    "note": "exit 255, 마커 없음."
+  },
+  {
+    "file": "p70dev_20260820_2131_exit255.json",
+    "app": "jang2su-dev-p70",
+    "deployment_uuid": "ck9u1v9na0s86myo72zkr6bf",
+    "status": "failed",
+    "commit": "bc60b8f0",
+    "created_kst": "2026-08-20 21:31:43 KST",
+    "duration_sec": 396,
+    "bytes": 35747,
+    "failed_block_lines": 271,
+    "marker_line_from_end": {},
+    "expect_classify": "retryable",
+    "marker": "(없음 — '#16 exporting to image' 에서 절단)",
+    "note": "12시간 30분 정체를 만든 배포. 396s(정상 158s의 2.5배)로 느려진 뒤 사망. 이미지는 생성돼 있었고 다음날 같은 커밋 재배포가 9초에 복구됐다."
+  },
+  {
+    "file": "p70dev_20260821_image_reuse_success.json",
+    "app": "jang2su-dev-p70",
+    "deployment_uuid": "j402omchq2bnwyef89pmwz12",
+    "status": "finished",
+    "commit": "bc60b8f0",
+    "created_kst": "2026-08-21 10:13:28 KST",
+    "duration_sec": 9,
+    "bytes": 1238,
+    "failed_block_lines": 0,
+    "marker_line_from_end": {},
+    "expect_classify": null,
+    "marker": "Build step skipped (image found with same Git Commit SHA)",
+    "note": "대조군(성공). force=False 재배포가 완성 이미지를 재사용해 컨테이너만 교체 = 9초."
+  }
+]

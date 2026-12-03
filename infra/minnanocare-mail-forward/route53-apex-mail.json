@@ -1,0 +1,29 @@
+{
+  "Comment": "minnanocare.jp apex inbound mail: MX(SES receive) + SPF + DMARC",
+  "Changes": [
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "minnanocare.jp.", "Type": "MX", "TTL": 300,
+        "ResourceRecords": [ { "Value": "10 inbound-smtp.ap-northeast-1.amazonaws.com" } ]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "minnanocare.jp.", "Type": "TXT", "TTL": 300,
+        "ResourceRecords": [
+          { "Value": "\"google-site-verification=ZcBQhHpTnemVK8gslZuXOXMjWFdVWiRLHphJjGyXIc0\"" },
+          { "Value": "\"v=spf1 include:amazonses.com ~all\"" }
+        ]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "_dmarc.minnanocare.jp.", "Type": "TXT", "TTL": 300,
+        "ResourceRecords": [ { "Value": "\"v=DMARC1; p=none; rua=mailto:info@example.com\"" } ]
+      }
+    }
+  ]
+}

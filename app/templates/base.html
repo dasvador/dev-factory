@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Renaissance Factory{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/static/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-gear-fill me-2"></i>Renaissance Factory
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'dashboard' %}active{% endif %}" href="/">
+                            <i class="bi bi-speedometer2 me-1"></i>대시보드
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'planner' %}active{% endif %}" href="/planner">
+                            <i class="bi bi-lightbulb me-1"></i>기획
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'tickets' %}active{% endif %}" href="/tickets">
+                            <i class="bi bi-ticket-detailed me-1"></i>티켓
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'ci' %}active{% endif %}" href="/ci">
+                            <i class="bi bi-check2-all me-1"></i>CI
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'questions' %}active{% endif %}" href="/questions">
+                            <i class="bi bi-chat-dots me-1"></i>질문
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'spec' %}active{% endif %}" href="/spec">
+                            <i class="bi bi-file-earmark-text me-1"></i>사양서
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'llm' %}active{% endif %}" href="/llm">
+                            <i class="bi bi-activity me-1"></i>LLM 호출
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'settings' %}active{% endif %}" href="/settings">
+                            <i class="bi bi-gear me-1"></i>설정
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if active_page == 'chat' %}active{% endif %}" href="/chat">
+                            <i class="bi bi-chat-dots me-1"></i>대화하기
+                        </a>
+                    </li>
+                </ul>
+                <div class="d-flex align-items-center gap-2">
+                    {% if active_page != 'chat' and active_page != 'spec' %}
+                    <!-- Chat and Spec pages have their own project picker, so the global navbar selector is hidden there. -->
+                    <div class="dropdown">
+                        <button class="btn btn-outline-light btn-sm dropdown-toggle" type="button" id="projectSelector" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-folder me-1"></i><span id="selectedProjectName">All Projects</span>
+                        </button>
+                        <ul class="dropdown-menu" aria-labelledby="projectSelector" id="projectList">
+                            <li><a class="dropdown-item" href="#" onclick="selectProject(null); return false;">All Projects</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                        </ul>
+                    </div>
+                    {% endif %}
+                    <button id="auto-register-btn" class="btn btn-success btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#autoRegisterModal">
+                        <i class="bi bi-magic me-1"></i>티켓 자동 등록
+                    </button>
+                    <span class="navbar-text" id="scheduler-status">
+                        <span class="badge bg-secondary">로딩중...</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <div id="alert-container"></div>
+        {% block content %}{% endblock %}
+    </div>
+
+    <!-- Auto Register Modal -->
+    <div class="modal fade" id="autoRegisterModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-magic me-2"></i>티켓 자동 등록</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="auto-register-project" class="form-label">프로젝트</label>
+                        <select id="auto-register-project" class="form-select">
+                            <option value="">프로젝트 선택...</option>
+                        </select>
+                        <div class="form-text">티켓이 연결될 프로젝트를 선택하세요.</div>
+                    </div>
+                    <div id="admin-data-ownership-block" class="mb-3 p-3 border rounded bg-light" style="display: none;">
+                        <label class="form-label mb-1"><i class="bi bi-shield-lock me-1"></i>어드민 프로젝트 · 데이터 저장 위치</label>
+                        <div class="form-text mt-0 mb-2">이 티켓이 새 DB 데이터를 추가한다면, 그 데이터는 어디에서 쓰이나요?</div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="auto-register-data-ownership" id="ownership-none" value="none" checked>
+                            <label class="form-check-label" for="ownership-none">DB 추가 아님 / 해당 없음 <span class="text-muted">(기본)</span></label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="auto-register-data-ownership" id="ownership-admin" value="admin_only">
+                            <label class="form-check-label" for="ownership-admin">어드민에서만 사용 <span class="text-muted">(관리자 계정·감사·내부 관리)</span></label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="auto-register-data-ownership" id="ownership-parent" value="parent">
+                            <label class="form-check-label" for="ownership-parent">부모 앱<span id="ownership-parent-label"></span>에서도 사용 <span class="text-muted">— 홈페이지·사용자에게 노출되는 콘텐츠</span></label>
+                        </div>
+                    </div>
+                    <div id="preset-buttons-container" class="mb-3" style="display: none;">
+                        <label class="form-label">프리셋</label>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="preset-ads" disabled>
+                                <i class="bi bi-megaphone me-1"></i>광고 추가
+                            </button>
+                        </div>
+                        <div class="form-text">웹 프로젝트 전용 프리셋입니다. 클릭하면 티켓 설명이 자동 입력됩니다.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">API 연동 서비스 (선택)</label>
+                        <div class="input-group input-group-sm mb-2">
+                            <select id="auto-register-api-catalog-select" class="form-select">
+                                <option value="">API 서비스 선택...</option>
+                            </select>
+                            <button class="btn btn-outline-primary" type="button" onclick="addSelectedApi()">
+                                <i class="bi bi-plus-lg"></i> 추가
+                            </button>
+                        </div>
+                        <div id="selected-api-list"></div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="auto-register-category" class="form-label">유형</label>
+                        <select id="auto-register-category" class="form-select" onchange="onAutoRegisterCategoryChange()">
+                            <option value="">AI 자동 분류 (기본)</option>
+                            <option value="db_operation">DB 데이터 작업 (삭제·CSV 입력 등)</option>
+                        </select>
+                        <div id="db-operation-hint" class="form-text text-danger" style="display: none;">
+                            ⚠️ <strong>dev DB에 직접 실행되는 데이터 작업</strong>입니다 (데이터 삭제·초기화·CSV 입력 등 — 스키마 변경 CREATE/ALTER/DROP은 거부). <strong>자연어로 설명</strong>하면 AI가 실행 시점에 SQL을 생성하고, CSV는 첨부하면 됩니다. (직접 <code>```sql</code> 블록을 써도 됨)
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="auto-register-text" class="form-label">티켓 설명</label>
+                        <textarea id="auto-register-text" class="form-control" rows="5" placeholder="예시) 프론트엔드 로그인 폼에 로딩 스피너 추가하고 테스트 코드도 보완해줘"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">AI 모델 (선택)</label>
+                        <select id="auto-register-model" class="form-select">
+                            <option value="">기본 (Sonnet)</option>
+                            <option value="sonnet">Sonnet</option>
+                            <option value="opus">Opus</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">참고 파일 (선택)</label>
+                        <div id="attachment-dropzone" class="border border-dashed rounded p-3 text-center" style="border-style: dashed !important; cursor: pointer; background-color: #f8f9fa;">
+                            <i class="bi bi-cloud-upload fs-3 text-muted"></i>
+                            <p class="mb-0 text-muted small">파일을 드래그하거나 클릭해서 업로드</p>
+                            <p class="mb-0 text-muted small">모든 파일 형식 지원 (최대 200MB)</p>
+                            <input type="file" id="attachment-file-input" multiple hidden>
+                        </div>
+                        <div id="attachment-preview" class="mt-2 d-flex flex-wrap gap-2"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                    <button type="button" id="auto-register-submit" class="btn btn-success" disabled>
+                        <i class="bi bi-send me-1"></i>등록하기
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/main.js?v=20260708a"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

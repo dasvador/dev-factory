@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+
+{% block title %}요구 충족 라벨 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<style>
+  #ae-wrap { height: calc(100vh - 150px); }
+  #ae-left, #ae-right { height: 100%; overflow-y: auto; }
+  #ae-left { border-right: 1px solid #dee2e6; }
+  .ae-crit { border: 1px solid #dee2e6; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+  .ae-crit.active { border-color: #0d6efd; box-shadow: 0 0 0 2px rgba(13,110,253,.2); }
+  .ae-crit.rule { background: #f1f3f5; color: #6c757d; cursor: default; }
+  .ae-crit .btn-group .btn { min-width: 74px; }
+  .ae-request { white-space: pre-wrap; font-size: .9rem; max-height: 30vh; overflow-y: auto; background: #f8f9fa;
+                border-radius: 6px; padding: 8px 10px; }
+  .ae-file { border: 1px solid #dee2e6; border-radius: 6px; margin-bottom: 12px; }
+  .ae-file-head { background: #f1f3f5; padding: 6px 10px; font-family: monospace; font-size: .85rem; cursor: pointer;
+                  position: sticky; top: 0; z-index: 1; border-bottom: 1px solid #dee2e6; }
+  .ae-diff { width: 100%; border-collapse: collapse; font-family: SFMono-Regular, Menlo, monospace; font-size: .78rem; }
+  .ae-diff td { padding: 0 6px; vertical-align: top; white-space: pre-wrap; word-break: break-all; }
+  .ae-diff td.ln { width: 1%; min-width: 42px; text-align: right; color: #adb5bd; user-select: none; white-space: nowrap; }
+  .ae-diff tr.add td.code { background: #e6ffec; } .ae-diff tr.add td.ln { background: #ccffd8; }
+  .ae-diff tr.del td.code { background: #ffebe9; } .ae-diff tr.del td.ln { background: #ffd7d5; }
+  .ae-diff tr.hunk td { background: #ddf4ff; color: #57606a; }
+  .ae-diff mark { background: #ffe066; padding: 0; }
+  #ae-files a { font-family: monospace; font-size: .8rem; }
+  .ae-kbd { font-size: .75rem; color: #6c757d; }
+  .ae-kbd kbd { font-size: .7rem; }
+</style>
+
+<div class="d-flex align-items-center flex-wrap gap-3 mb-2">
+  <h4 class="mb-0"><i class="bi bi-ui-checks me-2"></i>요구 충족 라벨</h4>
+  <div id="ae-progress" class="small text-muted"></div>
+  <div class="ms-auto d-flex align-items-center gap-3 small">
+    <span>종류:</span>
+    <label><input type="checkbox" class="ae-kind" value="normal"> normal</label>
+    <label><input type="checkbox" class="ae-kind" value="swapped"> swapped</label>
+    <label><input type="checkbox" class="ae-kind" value="already_done"> already_done</label>
+    <label><input type="checkbox" id="ae-todo"> 미완료만</label>
+    <label class="ms-2" title="판정을 보지 않고 전수 라벨하는 작은 대조군 — 검수보다 먼저"><input type="checkbox" id="ae-blind"> 블라인드 10건</label>
+    <a href="/eval/acceptance/audit" class="ms-2">판정 검수 →</a>
+  </div>
+</div>
+<div class="d-flex align-items-center gap-2 mb-2 small">
+  <button class="btn btn-sm btn-outline-secondary" id="ae-prev" title="이전 케이스 (p)">&larr;</button>
+  <span id="ae-pos" class="fw-semibold"></span>
+  <button class="btn btn-sm btn-outline-secondary" id="ae-next" title="다음 케이스 (n)">&rarr;</button>
+  <span id="ae-saved" class="text-success ms-2"></span>
+  <span class="ae-kbd ms-auto">
+    <kbd>1</kbd> 충족 <kbd>2</kbd> 미충족 <kbd>3</kbd> 판단 불가 · <kbd>j</kbd>/<kbd>k</kbd> 다음/이전 기준 ·
+    <kbd>n</kbd>/<kbd>p</kbd> 다음/이전 케이스 · <kbd>s</kbd> 건너뛰기 — 누르는 즉시 저장됩니다
+  </span>
+</div>
+
+<div class="row g-0" id="ae-wrap">
+  <div class="col-md-4 pe-3" id="ae-left">
+    <div id="ae-empty" class="text-muted d-none">이 조건에 라벨할 케이스가 없습니다.</div>
+    <div id="ae-case" class="d-none">
+      <div class="small text-muted mb-1" id="ae-meta"></div>
+      <div class="fw-semibold small mb-1">요청</div>
+      <div class="ae-request mb-3" id="ae-request"></div>
+      <div class="fw-semibold small mb-1">수용 기준 <span class="text-muted fw-normal">— diff 로 판단합니다. 기준을 누르면 그 단어를 diff 에서 찾습니다.</span></div>
+      <div id="ae-crits"></div>
+    </div>
+  </div>
+  <div class="col-md-8 ps-3" id="ae-right">
+    <div id="ae-files" class="small mb-2"></div>
+    <div id="ae-diff"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/eval_diff.js"></script>
+<script>
+(() => {
+  const {esc, NOISE, parseDiff, termsOf} = window.EvalDiff;
+  const LABEL = {met: '충족', not_met: '미충족', unclear: '판단 불가'};
+  // by physical key (e.code): with the Korean IME on, e.key is 'ㅓ' for j — after typing a Korean
+  // note the navigation keys would silently stop working (review)
+  const KEYS = {Digit1: 'met', Digit2: 'not_met', Digit3: 'unclear', Numpad1: 'met', Numpad2: 'not_met', Numpad3: 'unclear'};
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('aeval.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('aeval.' + k, JSON.stringify(v)); } catch (e) {} },
+  };
+  let list = [], pos = 0, cur = null, active = 0, rows = [], files = [];
+  // a criterion the person is asked for: theirs (not a rule's) and in the case's sample
+  const asked = i => cur.editable[i] && cur.in_subset[i];
+
+  const $ = id => document.getElementById(id);
+
+  // ---------- filters / list ----------
+  const kinds = () => [...document.querySelectorAll('.ae-kind:checked')].map(e => e.value);
+  function initFilters() {
+    const k = store.get('kinds', ['normal']);
+    document.querySelectorAll('.ae-kind').forEach(e => { e.checked = k.includes(e.value); e.onchange = onFilter; });
+    $('ae-todo').checked = store.get('todo', true);
+    $('ae-todo').onchange = onFilter;
+    $('ae-blind').checked = store.get('blind', true);
+    $('ae-blind').onchange = onFilter;
+  }
+  function onFilter() { store.set('kinds', kinds()); store.set('todo', $('ae-todo').checked); store.set('blind', $('ae-blind').checked); loadList(); }
+
+  async function api(url, opts) {
+    const r = await fetch(url, opts);
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || r.status); }
+    return r.json();
+  }
+
+  function showProgress(p) {
+    $('ae-progress').innerHTML = Object.entries(p).map(([k, v]) =>
+      `<span class="me-3"><b>${esc(k)}</b> 케이스 ${v.cases_done}/${v.cases} · 기준 ${v.criteria_done}/${v.criteria}</span>`).join('');
+  }
+
+  async function loadList() {
+    const d = await api(`/api/eval/acceptance/cases?kinds=${encodeURIComponent(kinds().join(','))}&todo=${$('ae-todo').checked}&blind=${$('ae-blind').checked}`);
+    showProgress(d.progress);
+    list = d.cases;
+    // back to the case left open; if it is no longer listed (finished under "미완료만"), to the same
+    // place in the list rather than the top — skipped cases stay behind you
+    const last = store.get('last', null);
+    const i = list.findIndex(c => c.case_id === last);
+    pos = i >= 0 ? i : Math.min(store.get('pos', 0), Math.max(0, list.length - 1));
+    await openCase();
+  }
+
+  // ---------- one case ----------
+  async function openCase() {
+    $('ae-empty').classList.toggle('d-none', list.length > 0);
+    $('ae-case').classList.toggle('d-none', list.length === 0);
+    $('ae-pos').textContent = list.length ? `${pos + 1} / ${list.length}` : '0 / 0';
+    if (!list.length) { $('ae-diff').innerHTML = ''; $('ae-files').innerHTML = ''; return; }
+    const id = list[pos].case_id;
+    store.set('last', id);
+    store.set('pos', pos);
+    cur = await api(`/api/eval/acceptance/case?id=${encodeURIComponent(id)}`);
+    $('ae-meta').textContent = `${cur.kind} · ${cur.origin || 'db'} · 티켓 #${cur.ticket_id} · p${cur.project}`;
+    $('ae-request').textContent = cur.request_text || '';
+    renderDiff(cur.diff);
+    const first = cur.criteria.findIndex((_, i) => asked(i) && cur.labels[i] == null);
+    selectCrit(first >= 0 ? first : Math.max(0, cur.criteria.findIndex((_, i) => asked(i))));
+    document.getElementById('ae-left').scrollTop = 0;
+  }
+
+  function renderCrits() {
+    $('ae-crits').innerHTML = cur.criteria.map((c, i) => {
+      if (!cur.editable[i]) {
+        return `<div class="ae-crit rule" data-i="${i}"><div class="small">${i + 1}. ${esc(c)}</div>
+                <span class="badge bg-secondary mt-1">규칙 정답: ${esc(LABEL[cur.labels[i]] || '-')}</span></div>`;
+      }
+      if (!cur.in_subset[i]) {
+        return `<div class="ae-crit rule" data-i="${i}"><div class="small">${i + 1}. ${esc(c)}</div>
+                <span class="badge bg-light text-muted border mt-1">표본 밖 — 라벨하지 않아도 됩니다</span></div>`;
+      }
+      const b = s => `<button type="button" class="btn btn-sm ${cur.labels[i] === s ? (s === 'met' ? 'btn-success' : s === 'not_met' ? 'btn-danger' : 'btn-secondary') : 'btn-outline-secondary'}" data-i="${i}" data-s="${s}">${LABEL[s]}</button>`;
+      return `<div class="ae-crit ${i === active ? 'active' : ''}" data-i="${i}">
+        <div class="small mb-1">${i + 1}. ${esc(c)}</div>
+        <div class="btn-group btn-group-sm mb-1">${b('met')}${b('not_met')}${b('unclear')}</div>
+        <textarea class="form-control form-control-sm ae-note" data-i="${i}" rows="1" placeholder="메모 (선택)">${esc(cur.notes[i] || '')}</textarea>
+      </div>`;
+    }).join('');
+    document.querySelectorAll('.ae-crit').forEach(e => e.onclick = ev => {
+      if (ev.target.closest('textarea')) return;           // a grey one can still be looked at
+      const i = +e.dataset.i;
+      if (ev.target.dataset.s) setLabel(i, ev.target.dataset.s); else selectCrit(i);
+    });
+    document.querySelectorAll('.ae-note').forEach(e => {
+      e.onfocus = () => { if (active !== +e.dataset.i) selectCrit(+e.dataset.i, true); };
+      e.onchange = () => saveNote(+e.dataset.i, e.value);
+    });
+  }
+
+  function selectCrit(i, keepFocus) {
+    active = i;
+    renderCrits();
+    highlight(termsOf(cur.criteria[i] || ''));
+    const el = document.querySelector(`.ae-crit[data-i="${i}"]`);
+    if (el) el.scrollIntoView({block: 'nearest'});
+  }
+
+  // Returns false when the answer came back for a case no longer on screen ("1" then "n" quickly):
+  // its labels must not be painted onto the new case (review).
+  async function post(i, body) {
+    const id = cur.case_id;
+    const d = await api(`/api/eval/acceptance/case/label?id=${encodeURIComponent(id)}`,
+      {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({index: i, ...body})});
+    showProgress(d.progress);
+    $('ae-saved').textContent = '저장됨 ' + new Date().toLocaleTimeString();
+    if (!cur || cur.case_id !== id) return false;
+    cur.labels = d.labels; cur.notes = d.notes;
+    return true;
+  }
+
+  let busy = false;           // one label in flight: a fast double "1" must not race itself
+  async function setLabel(i, s) {
+    if (!cur || !asked(i) || busy) return;
+    busy = true;
+    let same;
+    try { same = await post(i, {status: cur.labels[i] === s ? null : s}); }   // the same button again clears it
+    catch (e) { alert('저장하지 못했습니다: ' + e.message); return; }
+    finally { busy = false; }
+    if (!same) return;
+    cur.in_subset[i] = true;      // a label cleared by mistake stays on screen to be given again
+    const next = cur.criteria.findIndex((_, j) => j > i && asked(j) && cur.labels[j] == null);
+    selectCrit(next >= 0 ? next : i);
+  }
+
+  async function saveNote(i, v) {
+    try { await post(i, {note: v}); } catch (e) { alert('메모를 저장하지 못했습니다: ' + e.message); }
+  }
+
+  function step(d) {
+    const idx = cur.criteria.map((_, i) => i).filter(asked);
+    const at = idx.indexOf(active);
+    const n = idx[Math.min(idx.length - 1, Math.max(0, at + d))];
+    if (n != null) selectCrit(n);
+  }
+
+  function move(d) {
+    if (!list.length) return;
+    pos = Math.min(list.length - 1, Math.max(0, pos + d));
+    openCase();
+  }
+
+  // ---------- diff ----------
+  function renderDiff(d) {
+    files = parseDiff(d.diff);
+    rows = [];
+    $('ae-files').innerHTML = `<b>변경 파일 ${files.length}</b>${d.truncated ? ' <span class="badge bg-warning text-dark">diff 가 길어 뒷부분이 잘렸습니다</span>' : ''}
+      <label class="ms-3"><input type="checkbox" id="ae-focus"> 기준과 관련된 부분만</label><br>` +
+      files.map((f, i) => `<a href="#ae-f${i}" class="me-2 ${NOISE.test(f.name) ? 'text-muted' : ''}">${esc(f.name)}</a>`).join('');
+    $('ae-focus').checked = store.get('focus', true);
+    // blur: a focused checkbox would swallow the 1/2/3 · j/k keys (they skip inputs)
+    $('ae-focus').onchange = () => { store.set('focus', $('ae-focus').checked); $('ae-focus').blur(); applyFocus(); };
+    $('ae-diff').innerHTML = files.map((f, i) => {
+      const all = f.hunks.flat();
+      return `<div class="ae-file" id="ae-f${i}">
+        <div class="ae-file-head" data-f="${i}"><i class="bi bi-chevron-down me-1"></i>${esc(f.name)}
+          <span class="text-success ms-2">+${all.filter(l => l.t === 'add').length}</span>
+          <span class="text-danger">-${all.filter(l => l.t === 'del').length}</span>
+          <span class="ae-fold-note text-muted ms-2 small"></span></div>
+        <table class="ae-diff" id="ae-t${i}">${f.hunks.map((hk, j) => `<tbody data-f="${i}" data-h="${j}">${hk.map(l => {
+          const r = rows.push({...l, f: i, h: j}) - 1;
+          return l.t === 'hunk' ? `<tr class="hunk"><td class="ln"></td><td class="ln"></td><td class="code">${esc(l.s)}</td></tr>`
+            : `<tr class="${l.t}"><td class="ln">${l.o ?? ''}</td><td class="ln">${l.n ?? ''}</td><td class="code" data-r="${r}">${esc(l.s)}</td></tr>`;
+        }).join('')}</tbody>`).join('')}</table>
+      </div>`;
+    }).join('') || '<div class="text-muted">diff 가 없습니다 — 이 티켓은 코드를 바꾸지 않았습니다.</div>';
+    // the file head: shows the whole file (hidden hunks included), or folds it
+    document.querySelectorAll('.ae-file-head').forEach(h => h.onclick = () => {
+      const t = $('ae-t' + h.dataset.f);
+      const partial = [...t.tBodies].some(b => b.classList.contains('d-none'));
+      if (t.classList.contains('d-none') || partial) {
+        t.classList.remove('d-none'); [...t.tBodies].forEach(b => b.classList.remove('d-none'));
+        h.querySelector('.ae-fold-note').textContent = '';
+      } else t.classList.add('d-none');
+      h.querySelector('i').className = 'bi me-1 ' + (t.classList.contains('d-none') ? 'bi-chevron-right' : 'bi-chevron-down');
+    });
+    $('ae-right').scrollTop = 0;
+  }
+
+  let matched = new Set();      // "file:hunk" keys where the selected criterion's words occur
+
+  function highlight(terms) {
+    matched = new Set();
+    const re = terms.length ? new RegExp(terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi') : null;
+    document.querySelectorAll('#ae-diff td.code[data-r]').forEach(td => {
+      const row = rows[+td.dataset.r], raw = row.s;
+      if (!re || !re.test(raw)) { if (td.dataset.hl) { td.innerHTML = esc(raw); delete td.dataset.hl; } return; }
+      re.lastIndex = 0;
+      let html = '', last = 0;
+      raw.replace(re, (m, off) => { html += esc(raw.slice(last, off)) + '<mark>' + esc(m) + '</mark>'; last = off + m.length; return m; });
+      td.innerHTML = html + esc(raw.slice(last)); td.dataset.hl = '1';
+      matched.add(`${row.f}:${row.h}`);
+    });
+    applyFocus();
+  }
+
+  // Focus on: only the hunks with the criterion's words are open (a file without any folds, saying
+  // so); nothing matched → every file open but tests / styles / lock files. Focus off: all open.
+  function applyFocus() {
+    const focus = $('ae-focus') && $('ae-focus').checked;
+    // matches only in tests / styles: narrowing to them would hide the implementation — exactly the
+    // evidence of "not done" (review) — so the code files stay fully open then
+    const inCode = [...matched].some(k => !NOISE.test(files[+k.split(':')[0]].name));
+    const any = matched.size > 0;
+    files.forEach((f, i) => {
+      const t = $('ae-t' + i), head = t.parentElement.querySelector('.ae-file-head');
+      const narrow = focus && any && (inCode || NOISE.test(f.name));
+      let shown = 0;
+      [...t.tBodies].forEach(b => {
+        const on = !narrow || matched.has(`${i}:${b.dataset.h}`);
+        b.classList.toggle('d-none', !on); shown += on;
+      });
+      const fold = focus && (narrow ? shown === 0 : NOISE.test(f.name));
+      t.classList.toggle('d-none', fold);
+      const hidden = t.tBodies.length - shown;
+      head.querySelector('.ae-fold-note').textContent = fold ? (narrow ? '관련 없음 — 눌러서 펴기' : '접힘 — 눌러서 펴기')
+        : (hidden ? `숨긴 변경 ${hidden}곳 — 눌러서 모두 보기` : '');
+      head.querySelector('i').className = 'bi me-1 ' + (fold ? 'bi-chevron-right' : 'bi-chevron-down');
+    });
+    const first = document.querySelector('#ae-diff table:not(.d-none) tbody:not(.d-none) mark');
+    if (first) first.scrollIntoView({block: 'center'}); else $('ae-right').scrollTop = 0;
+  }
+
+  // ---------- keys ----------
+  document.addEventListener('keydown', e => {
+    if (e.isComposing || e.target.closest('textarea, input, select') || e.metaKey || e.ctrlKey || e.altKey || !cur) return;
+    if (KEYS[e.code]) { setLabel(active, KEYS[e.code]); e.preventDefault(); }
+    else if (e.code === 'KeyJ') step(1);
+    else if (e.code === 'KeyK') step(-1);
+    else if (e.code === 'KeyN' || e.code === 'KeyS') move(1);
+    else if (e.code === 'KeyP') move(-1);
+  });
+  $('ae-prev').onclick = () => move(-1);
+  $('ae-next').onclick = () => move(1);
+
+  initFilters();
+  loadList().catch(e => { $('ae-empty').classList.remove('d-none'); $('ae-empty').textContent = '불러오지 못했습니다: ' + e.message; });
+})();
+</script>
+{% endblock %}

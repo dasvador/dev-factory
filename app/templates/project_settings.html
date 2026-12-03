@@ -1,0 +1,2359 @@
+{% extends "base.html" %}
+
+{% block title %}프로젝트 설정 - {{ name }}{% endblock %}
+
+{% block content %}
+{% if not project %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle me-2"></i>
+    프로젝트 <strong>{{ name }}</strong> 를 찾을 수 없습니다.
+</div>
+{% else %}
+<style>
+    .ps-envstrip { border-radius:.6rem; padding:.7rem 1rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; font-size:.9rem; border-left-width:4px; }
+    .ps-envstrip.env-dev { background:#eef2ff; border:1px solid #c7d2fe; border-left-color:#0d6efd; }
+    .ps-envstrip.env-rc { background:#fff7ed; border:1px solid #fed7aa; border-left-color:#f59e0b; }
+    .ps-envstrip.env-prod { background:#fef2f2; border:1px solid #fecaca; border-left-color:#dc3545; }
+    /* 환경 무관 탭(지식베이스·마이그레이션)일 때: 중립색 + 사다리 비활성 */
+    .ps-envstrip.env-none { background:#f8f9fa; border:1px solid #e9ecef; border-left-color:#adb5bd; }
+    /* 환경 적용 사다리 (dev → rc → prod) */
+    .env-ladder { display:inline-flex; align-items:center; gap:2px; }
+    .env-stage { cursor:pointer; margin:0; display:flex; flex-direction:column; gap:.05rem; padding:.42rem .95rem; border:1px solid #dee2e6; background:#fff; border-radius:10px; min-width:108px; line-height:1.25; transition:background .12s, border-color .12s, box-shadow .12s; }
+    .env-stage:hover { background:#f8f9fb; border-color:#cdd3da; }
+    .env-stage .es-name { font-weight:700; font-size:.92rem; color:#495057; letter-spacing:.01em; }
+    .env-stage .es-role { font-size:.72rem; color:#98a2b3; }
+    .env-arrow { color:#cbd0d6; font-size:1.3rem; line-height:1; padding:0 .05rem; }
+    /* 선택된 스테이지 = 환경 색으로 채움 (현재 위치 = 브레드크럼) */
+    .env-ladder .btn-check:checked + label[data-env="dev"]  { background:#0d6efd; border-color:#0d6efd; box-shadow:0 2px 8px rgba(13,110,253,.25); }
+    .env-ladder .btn-check:checked + label[data-env="rc"]   { background:#f59e0b; border-color:#f59e0b; box-shadow:0 2px 8px rgba(245,158,11,.25); }
+    .env-ladder .btn-check:checked + label[data-env="prod"] { background:#dc3545; border-color:#dc3545; box-shadow:0 2px 8px rgba(220,53,69,.25); }
+    .env-ladder .btn-check:checked + label .es-name,
+    .env-ladder .btn-check:checked + label .es-role { color:#fff; }
+    .env-ladder .btn-check:focus-visible + label { outline:2px solid rgba(13,110,253,.45); outline-offset:2px; }
+    /* 배치 탭일 때: 사다리의 RC를 '배치 제외'로 흐리게 (배치는 dev→prod, RC 건너뜀) */
+    .es-skip { display:none; font-size:.66rem; font-weight:600; color:#b54708; align-items:center; }
+    .env-ladder.batch-skip-rc label[data-env="rc"] { opacity:.55; }
+    .env-ladder.batch-skip-rc label[data-env="rc"] .es-role { display:none; }
+    .env-ladder.batch-skip-rc label[data-env="rc"] .es-skip { display:inline-flex; }
+    .env-ladder.batch-skip-rc .env-arrow + .env-arrow,
+    .env-ladder.batch-skip-rc .env-arrow:nth-of-type(2) { opacity:.4; }
+    /* 환경 무관 탭: 사다리 전체 비활성 (클릭 불가) */
+    .env-ladder.env-disabled label.env-stage { opacity:.45; cursor:not-allowed; pointer-events:none; }
+    .env-ladder.env-disabled .env-arrow { opacity:.35; }
+    .ps-side { position:sticky; top:1rem; }
+    .ps-side .nav-link { color:#495057; border-radius:.5rem; padding:.55rem .8rem; display:flex; align-items:center; gap:.55rem; margin-bottom:.15rem; }
+    .ps-side .nav-link:hover { background:#f1f3f5; }
+    .ps-side .nav-link.active { background:#e7f1ff; color:#0d6efd; font-weight:600; }
+    .ps-side .nav-link .bi { font-size:1rem; }
+    .ps-section-title { font-size:1.15rem; font-weight:600; margin-bottom:.1rem; }
+    .ps-section-desc { color:#868e96; font-size:.85rem; margin-bottom:1.1rem; }
+    .ps-card { border:1px solid #e9ecef; border-radius:.6rem; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+    .ps-card .card-header { background:#fff; border-bottom:1px solid #f1f3f5; font-weight:600; }
+    .ps-stat { border:1px solid #eef0f2; border-radius:.6rem; padding:1rem 1.1rem; height:100%; background:#fff; }
+    .ps-stat .label { font-size:.75rem; color:#868e96; text-transform:uppercase; letter-spacing:.03em; }
+    .ps-stat .value { font-size:1.1rem; font-weight:600; margin-top:.3rem; }
+    /* 환경 매트릭스 (cross-env: 항목 × dev/rc/prod) */
+    .mx-wrap { border:1px solid #e9ecef; border-radius:12px; overflow:hidden; }
+    .mx { width:100%; border-collapse:separate; border-spacing:0; font-size:.88rem; background:#fff; }
+    .mx thead th { font-size:.72rem; font-weight:700; color:#667085; text-transform:uppercase; letter-spacing:.04em; padding:.65rem .85rem; border-bottom:1px solid #e3e6ea; text-align:left; background:#fbfcfd; }
+    .mx thead th.envcol { text-align:center; width:140px; border-left:1px solid #f2f4f7; }
+    .mx thead th.env-dev { color:#0d6efd; } .mx thead th.env-rc { color:#b45309; } .mx thead th.env-prod { color:#dc2626; }
+    .mx td { padding:.65rem .85rem; border-bottom:1px solid #f2f4f7; color:#1d2939; }
+    .mx td.envcell { text-align:center; border-left:1px solid #f7f8fa; }
+    .mx tbody tr:last-child td { border-bottom:none; }
+    .mx tr.grp td { background:#f8fafc; font-weight:700; font-size:.72rem; color:#667085; text-transform:uppercase; letter-spacing:.03em; padding:.42rem .85rem; }
+    .mx td.item { font-weight:500; }
+    .mx tr.drift td.item { color:#b42318; }
+    .mx .drift-tag { margin-left:.5rem; font-size:.68rem; font-weight:700; color:#b54708; background:#fdf4e3; border-radius:5px; padding:.08rem .4rem; display:inline-flex; align-items:center; gap:.2rem; }
+    .mx-cell { display:inline-flex; align-items:center; gap:.42rem; justify-content:center; font-size:.82rem; color:#344054; }
+    .mx-cell.muted { color:#98a2b3; }
+    .mx-dot { width:9px; height:9px; border-radius:50%; display:inline-block; flex:0 0 auto; }
+    .mx-dot.set { background:#16a34a; } .mx-dot.unset { background:#fff; border:1.5px solid #cbd0d6; }
+    .mx-care { font-size:.66rem; font-weight:600; color:#b45309; background:#fdf4e3; border-radius:5px; padding:.05rem .35rem; }
+    .mx td.mx-click { cursor:pointer; position:relative; transition:background .1s; }
+    .mx td.mx-click:hover { background:#eef4ff; }
+    .mx .mx-go { color:#0d6efd; font-size:1rem; opacity:0; margin-left:.1rem; vertical-align:-2px; transition:opacity .1s; }
+    .mx td.mx-click:hover .mx-go { opacity:1; }
+
+    /* ===== Batch (Scheduled Jobs) — 정제 재설계 (대비↑·글자↑, 색은 상태에만) ===== */
+    /* 배치 적용 흐름 가이드: ① dev 검증 → ② prod 적용 (rc 제외) */
+    .bj-flow { display:flex; align-items:center; gap:1.15rem; flex-wrap:wrap; padding:.85rem 1.15rem; margin-bottom:1rem; background:#f8fafc; border:1px solid #eef1f4; border-radius:11px; }
+    .bj-step-h { display:flex; align-items:center; gap:.42rem; font-weight:700; font-size:.9rem; color:#1d2939; }
+    .bj-step-d { font-size:.8rem; color:#667085; margin-top:.22rem; padding-left:1.57rem; }
+    .bj-step-n { width:1.2rem; height:1.2rem; border-radius:50%; color:#fff; font-size:.72rem; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }
+    .bj-step-n.dev { background:#0d6efd; } .bj-step-n.prod { background:#b42318; }
+    .bj-flow-arrow { color:#cbd0d6; font-size:1.35rem; line-height:1; }
+    .bj-flow-skip { margin-left:auto; display:inline-flex; align-items:center; gap:.45rem; font-size:.8rem; color:#667085; }
+    .bj-flow-skip .bi { color:#b0b7c0; font-size:.95rem; }
+    .bj-cron { font-size:.8rem; color:#667085; white-space:nowrap; }
+    /* 배치 목록 (젠킨스식 테이블 — 잡 N개 대비, 행 클릭 → 상세) */
+    .bjl-wrap { border:1px solid #e9ecef; border-radius:12px; overflow:hidden; }
+    .bjl { width:100%; border-collapse:separate; border-spacing:0; font-size:.88rem; background:#fff; }
+    .bjl thead th { font-size:.7rem; font-weight:700; color:#98a2b3; text-transform:uppercase; letter-spacing:.04em; padding:.6rem .8rem; border-bottom:1px solid #e3e6ea; text-align:left; background:#fbfcfd; }
+    .bjl th.c, .bjl td.c { text-align:center; width:42px; }
+    .bjl td { padding:.7rem .8rem; border-bottom:1px solid #f2f4f7; color:#344054; vertical-align:middle; }
+    .bjl tbody tr:last-child td { border-bottom:none; }
+    .bjl tr.bjl-row { cursor:pointer; transition:background .1s; }
+    .bjl tr.bjl-row:hover td { background:#f6f8fb; }
+    .bjl tr.care td:first-child { box-shadow:inset 3px 0 0 #f3c26b; }
+    .bjl td .bj-dot { display:inline-block; }
+    .bjl-name { font-family:var(--bs-font-monospace); font-weight:600; font-size:.92rem; color:#101828; }
+    .bjl-desc { font-size:.76rem; color:#98a2b3; margin-top:.15rem; }
+    .bjl-small { font-size:.8rem; color:#667085; white-space:nowrap; }
+    .bjl-st { display:inline-flex; align-items:center; gap:.32rem; font-size:.8rem; white-space:nowrap; }
+    .bjl-st.ok { color:#16a34a; } .bjl-st.warn { color:#ca8a04; } .bjl-st.blue { color:#0d6efd; } .bjl-st.muted { color:#98a2b3; }
+    .bjl-chev { color:#cbd0d6; }
+    .bjl tr.bjl-row:hover .bjl-chev { color:#0d6efd; }
+    .bj-toolbar { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin-bottom:.9rem; }
+    .bj-legend { font-size:.78rem; color:#667085; display:flex; gap:.9rem; flex-wrap:wrap; align-items:center; }
+    .bj-card { border:1px solid #e3e6ea; border-radius:14px; background:#fff; box-shadow:0 1px 2px rgba(16,24,40,.04); margin-bottom:16px; overflow:hidden; transition:border-color .15s, box-shadow .15s; }
+    .bj-card:hover { border-color:#d2d6dc; box-shadow:0 8px 24px rgba(16,24,40,.08); }
+    .bj-card.is-care { border-left:3px solid #f0a83c; }
+    .bj-main { padding:1.45rem 1.6rem 1.3rem; }
+    .bj-row1 { display:flex; align-items:center; gap:.7rem; }
+    .bj-dot { width:11px; height:11px; border-radius:50%; flex:0 0 auto; }
+    .bj-dot.s-success { background:#15a34a; }
+    .bj-dot.s-fail    { background:#dc2626; }
+    .bj-dot.s-aborted { background:#8b95a3; }
+    .bj-dot.s-running { background:#5e9e0a; animation:bjpulse 1s infinite; }
+    .bj-dot.s-none    { background:#c3c9d2; }
+    @keyframes bjpulse { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+    .bj-name { font-family:var(--bs-font-monospace); font-weight:600; font-size:1.18rem; color:#0b1220; letter-spacing:-.02em; }
+    .bj-care { font-size:.78rem; font-weight:700; color:#a4520a; background:#fcefd6; border-radius:6px; padding:.2rem .55rem; display:inline-flex; align-items:center; gap:.34rem; }
+    .bj-lastrun { margin-left:auto; font-size:.82rem; color:#667085; white-space:nowrap; }
+    .bj-desc { color:#475467; font-size:.92rem; margin-top:.55rem; line-height:1.55; max-width:64ch; }
+    .bj-facts { display:flex; flex-wrap:wrap; gap:.55rem 1.7rem; margin-top:1.05rem; font-size:.875rem; color:#344054; }
+    .bj-fact { display:inline-flex; align-items:center; gap:.45rem; }
+    .bj-fact .bi { color:#7a838f; font-size:.98rem; }
+    .bj-hdot { width:9px; height:9px; border-radius:50%; display:inline-block; }
+    .bj-envs { border-top:1px solid #eef1f4; background:#fbfcfd; padding:0 1.6rem; }
+    .bj-lane { display:flex; align-items:center; gap:1.2rem; padding:1.05rem 0; }
+    .bj-lane + .bj-lane { border-top:1px solid #eef1f4; }
+    .bj-env { font-size:.76rem; font-weight:700; letter-spacing:.07em; color:#475467; width:42px; flex:0 0 auto; }
+    .bj-weather { font-size:.88rem; color:#344054; display:inline-flex; align-items:center; gap:.44rem; white-space:nowrap; min-width:78px; }
+    .bj-weather .bi { font-size:1.05rem; }
+    .bj-state { font-size:.88rem; color:#344054; display:inline-flex; align-items:center; gap:.44rem; white-space:nowrap; }
+    .bj-state .bi { font-size:1rem; }
+    .bj-lane-act { margin-left:auto; display:flex; gap:.85rem; align-items:center; }
+    .bj-spark { display:inline-flex; gap:5px; align-items:center; }
+    .bj-sq { width:18px; height:18px; border-radius:4px; cursor:pointer; outline:1px solid rgba(16,24,40,.08); }
+    .bj-sq.s-success { background:#16a34a; }
+    .bj-sq.s-fail    { background:#e23b3b; }
+    .bj-sq.s-aborted { background:#8b95a3; }
+    .bj-sq.s-running { background:#74b80a; animation:bjpulse 1s infinite; }
+    .bj-sq.dry { background-image:repeating-linear-gradient(45deg, rgba(255,255,255,.92) 0 2px, transparent 2px 4px); }
+    .bj-sq:hover { outline:2px solid #0d6efd; }
+    .bj-spark-empty { font-size:.82rem; color:#98a2b3; }
+    .bj-lane-tag { font-size:.68rem; font-weight:700; letter-spacing:.03em; padding:.12rem .45rem; border-radius:.35rem; }
+    .lane-dev  { background:#eef2ff; color:#4f46e5; }
+    .lane-prod { background:#fef2f2; color:#dc2626; }
+    .bj-foot { display:flex; gap:.55rem; padding:.95rem 1.6rem 1.1rem; border-top:1px solid #eef1f4; }
+    .bj-ghost { background:#fff; border:1px solid #d8dce1; color:#344054; font-size:.85rem; font-weight:500; border-radius:8px; padding:.46rem .9rem; display:inline-flex; align-items:center; gap:.1rem; transition:background .12s, border-color .12s; }
+    .bj-ghost:hover { background:#f5f7f9; border-color:#c3c9d2; color:#101828; }
+    .bj-run { font-size:.84rem; font-weight:500; border-radius:7px; padding:.4rem .82rem; border:1px solid #d8dce1; background:#fff; color:#344054; transition:background .12s; }
+    .bj-run:hover { background:#f5f7f9; }
+    .bj-run.real { color:#b42318; border-color:#f0c2bc; }
+    .bj-run.promote { border:none; background:#0d6efd; color:#fff; font-weight:600; }
+    .bj-run.promote:hover { background:#0b5ed7; }
+    .bj-run.promote:disabled { background:#e8ebef; color:#98a2b3; cursor:not-allowed; }
+    .bj-autorun-sep { display:inline-block; width:1px; height:16px; background:#e3e6ea; margin:0 .35rem; vertical-align:middle; }
+    .bj-autorun { display:inline-flex; align-items:center; gap:.3rem; font-size:.82rem; font-weight:600; padding:.12rem .5rem; border-radius:999px; }
+    .bj-autorun.on { color:#15803d; background:#eafaf0; border:1px solid #bbf7d0; }
+    .bj-autorun.on .bi { color:#16a34a; }
+    .bj-envtag { font-size:.7rem; font-weight:700; letter-spacing:.04em; padding:.08rem .42rem; border-radius:5px; }
+    .bj-envtag.dev { background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe; }
+    .bj-envtag.prod { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
+    .bj-envtag.rc { background:#fff7ed; color:#b45309; border:1px solid #fed7aa; }
+    .bj-rc-skip { padding:1.4rem 1.5rem; background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; color:#854d0e; font-size:.95rem; line-height:1.6; }
+    /* 전체 이력/로그 패널 */
+    .bj-history { border-top:1px solid #eef1f4; background:#fbfcfd; padding:1.4rem 1.7rem 1.6rem; }
+    .bj-history-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; }
+    .bj-history-head .t { font-size:.96rem; font-weight:600; color:#1d2939; display:inline-flex; align-items:center; gap:.5rem; }
+    .bj-history-head .t .bi { color:#667085; }
+    .bj-history-head .hint { font-weight:400; color:#667085; font-size:.84rem; }
+    .bj-history table { font-size:.92rem; margin:0; width:100%; }
+    .bj-history thead th { font-weight:600; color:#667085; text-transform:uppercase; letter-spacing:.04em; font-size:.76rem; padding:.6rem .75rem; border-bottom:1px solid #e3e6ea; }
+    .bj-history tbody td { padding:.85rem .75rem; border-bottom:1px solid #eef1f4; color:#344054; vertical-align:middle; }
+    .bj-history tbody tr.run-row { cursor:pointer; transition:background .1s; }
+    .bj-history tbody tr.run-row:hover td { background:#f3f6f9; }
+    .bj-history pre { background:#0f172a; color:#e2e8f0; border-radius:10px; padding:1rem 1.15rem; font-size:.84rem; line-height:1.6; max-height:320px; overflow:auto; margin:.45rem 0 .35rem; white-space:pre-wrap; }
+    .run-env { font-size:.8rem; font-weight:700; letter-spacing:.05em; color:#667085; }
+    .run-env.prod { color:#b54708; }
+    .run-status { display:inline-flex; align-items:center; gap:.5rem; white-space:nowrap; }
+    .run-status .d { width:10px; height:10px; border-radius:50%; display:inline-block; flex:0 0 auto; }
+    /* 삭제 배치 타임라인 (#2242 구조화 결과 렌더) */
+    .bj-tl { font-size:.82rem; color:#344054; }
+    .bj-tl-head { font-weight:700; color:#1d2939; margin-bottom:.15rem; }
+    .bj-tl-head b { color:#b42318; }
+    .bj-tl-head.dry b { color:#0b5ed7; }
+    .bj-tl-meta { color:#667085; font-size:.76rem; margin-bottom:.6rem; }
+    .bj-tl-sum { background:#f3f6f9; border:1px solid #e3e6ea; border-radius:8px; padding:.45rem .7rem; margin-bottom:.7rem; }
+    .bj-tl-sum b { color:#1d2939; }
+    .bj-tl-empty { color:#667085; padding:.4rem 0 .6rem; }
+    .bj-tl-abort { color:#b42318; font-weight:600; background:#fef3f2; border:1px solid #f0c2bc; border-radius:8px; padding:.45rem .7rem; margin-bottom:.6rem; }
+    .bj-tl-user { border:1px solid #eef1f4; border-left:3px solid #cbd5e1; border-radius:8px; padding:.55rem .75rem; margin-bottom:.55rem; background:#fff; }
+    .bj-tl-u-head { font-weight:600; color:#1d2939; }
+    .bj-tl-u-head .em { color:#475467; font-weight:500; margin-left:.25rem; }
+    .bj-tl-u-sub { color:#667085; font-size:.76rem; margin:.1rem 0 .4rem; }
+    .bj-tl-toggle { cursor:pointer; user-select:none; color:#344054; font-size:.8rem; padding:.28rem 0 .15rem; display:inline-flex; align-items:center; gap:.4rem; }
+    .bj-tl-toggle:hover { color:#0b5ed7; }
+    .bj-tl-toggle b { color:#b42318; }
+    .bj-tl-toggle .bi { font-size:.66rem; color:#98a2b3; transition:transform .12s; }
+    .bj-tl-toggle.open .bi { transform:rotate(90deg); }
+    .bj-tl-chips { display:flex; flex-wrap:wrap; gap:.3rem; margin:.35rem 0 .15rem; }
+    .bj-tl-chip { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.72rem; background:#f3f6f9; border:1px solid #e3e6ea; border-radius:6px; padding:.12rem .45rem; color:#475467; white-space:nowrap; }
+    .bj-tl-chip b { color:#b42318; font-weight:700; margin-left:.32rem; }
+    .bj-tl-keep { font-size:.74rem; color:#667085; margin-top:.25rem; }
+    .bj-tl-raw { margin-top:.5rem; }
+    .bj-tl-raw > a { font-size:.76rem; color:#667085; }
+    /* 배치 실행 로그 팝업 — 풀사이즈 콘솔 스타일 */
+    .batch-log-modal .modal-dialog { max-width:min(1240px, 95vw); height:90vh; margin:5vh auto; }
+    .batch-log-modal .modal-content { height:100%; border:1px solid #1c2433; border-radius:12px; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.55); background:#0a0e17; }
+    .batch-log-modal .modal-header { background:#11161f; border-bottom:1px solid #222a36; padding:1rem 1.5rem; flex:0 0 auto; }
+    .batch-log-modal .modal-title { color:#e6edf3; font-size:1rem; font-weight:600; letter-spacing:.01em; }
+    .batch-log-modal .modal-title .text-muted { color:#8b97a7 !important; font-weight:400; font-size:.92rem; }
+    .batch-log-modal .btn-close { filter:invert(1) grayscale(1) brightness(1.8); opacity:.65; transform:scale(1.15); }
+    .batch-log-modal .btn-close:hover { opacity:1; }
+    .batch-log-modal .modal-body { background:#0a0e17; padding:1.6rem 1.9rem 2rem; overflow:auto; }
+    .batch-log-modal .modal-body::-webkit-scrollbar { width:12px; }
+    .batch-log-modal .modal-body::-webkit-scrollbar-thumb { background:#2a3342; border-radius:6px; border:3px solid #0a0e17; }
+    .bj-log { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Cascadia Code",monospace; font-size:.9rem; line-height:1.95; color:#c9d4e0; }
+    .bj-log .ln { display:flex; gap:1.35rem; padding:.18rem .55rem; border-radius:6px; }
+    .bj-log .ln:hover { background:rgba(255,255,255,.035); }
+    .bj-log .ts { color:#5b6675; flex:0 0 auto; user-select:none; }
+    .bj-log .lv { flex:0 0 auto; font-weight:700; white-space:pre; letter-spacing:.03em; }
+    .bj-log .lv.i { color:#4cc2ff; } .bj-log .lv.d { color:#ff7a8a; } .bj-log .lv.ok { color:#5ee08a; }
+    .bj-log .lv.p { color:#ffc94d; } .bj-log .lv.done { color:#b694ff; } .bj-log .lv.m { color:#6b7686; }
+    .bj-log .lv.w { color:#ffc94d; } .bj-log .lv.e { color:#ff7a8a; }
+    .bj-log .msg { color:#c9d4e0; white-space:pre-wrap; word-break:break-word; }
+    .batch-log-modal .bj-tl-raw { margin-top:1.6rem; border-top:1px solid #1c2433; padding-top:1.1rem; }
+    .batch-log-modal .bj-tl-raw > a { color:#8b97a7; font-size:.85rem; }
+    .batch-log-modal .bj-tl-raw pre { font-size:.82rem; line-height:1.7; max-height:none; }
+    /* 배치 작동 방식 가이드 모달 — 라이트 문서 톤 */
+    .batch-help-modal .modal-dialog { max-width:900px; }
+    .batch-help-modal .modal-content { border:none; border-radius:16px; box-shadow:0 24px 64px rgba(16,24,40,.22); }
+    .batch-help-modal .modal-header { border-bottom:1px solid #eef1f4; padding:1.15rem 1.6rem; }
+    .batch-help-modal .modal-title { font-size:1.04rem; font-weight:600; color:#1d2939; }
+    .batch-help-modal .modal-title .bi { color:#0d6efd; }
+    .batch-help-modal .modal-body { padding:1.5rem 1.7rem 1.8rem; }
+    .bh-lead { font-size:.92rem; color:#475467; line-height:1.65; margin-bottom:1.3rem; }
+    .bh-lead b { color:#1d2939; }
+    .bh-flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:.35rem; margin-bottom:1.7rem; }
+    .bh-node { flex:1 1 116px; min-width:116px; border:1px solid #e3e6ea; border-radius:10px; padding:.6rem .7rem; background:#fbfcfd; border-top:3px solid #cbd5e1; }
+    .bh-node .bh-n { display:inline-flex; width:18px; height:18px; border-radius:50%; background:#667085; color:#fff; font-size:.7rem; font-weight:700; align-items:center; justify-content:center; margin-bottom:.35rem; }
+    .bh-node .bh-t { font-weight:600; font-size:.84rem; color:#1d2939; }
+    .bh-node .bh-s { font-size:.72rem; color:#667085; line-height:1.45; margin-top:.15rem; }
+    .bh-node code { font-size:.68rem; background:#eef1f4; padding:.02rem .25rem; border-radius:4px; color:#344054; }
+    .bh-node.n-ticket { border-top-color:#94a3b8; } .bh-node.n-ticket .bh-n { background:#64748b; }
+    .bh-node.n-app { border-top-color:#94a3b8; } .bh-node.n-app .bh-n { background:#64748b; }
+    .bh-node.n-detect { border-top-color:#38bdf8; } .bh-node.n-detect .bh-n { background:#0ea5e9; }
+    .bh-node.n-dev { border-top-color:#3b82f6; } .bh-node.n-dev .bh-n { background:#2563eb; }
+    .bh-node.n-prod { border-top-color:#f59e0b; } .bh-node.n-prod .bh-n { background:#d97706; }
+    .bh-node.n-auto { border-top-color:#22c55e; } .bh-node.n-auto .bh-n { background:#16a34a; }
+    .bh-node.n-log { border-top-color:#a78bfa; } .bh-node.n-log .bh-n { background:#7c3aed; }
+    .bh-arrow { color:#cbd5e1; align-self:center; font-size:.85rem; }
+    .bh-sec-h { font-size:.82rem; font-weight:700; color:#667085; text-transform:uppercase; letter-spacing:.04em; margin:1.4rem 0 .7rem; padding-bottom:.4rem; border-bottom:1px solid #eef1f4; }
+    .bh-steps { margin:0; padding-left:1.2rem; }
+    .bh-steps li { font-size:.88rem; color:#344054; line-height:1.7; margin-bottom:.55rem; }
+    .bh-steps.tight li { margin-bottom:.3rem; }
+    .bh-steps b { color:#1d2939; }
+    .bh-steps code, .bh-note code, .bh-gloss code { font-size:.8rem; background:#f3f6f9; padding:.04rem .3rem; border-radius:5px; color:#0b5ed7; }
+    .bh-where { background:#eaf1ff; color:#1d4ed8; font-size:.78rem; font-weight:600; padding:.05rem .4rem; border-radius:5px; white-space:nowrap; }
+    .bh-tag { background:#fef3f2; color:#b42318; font-size:.74rem; font-weight:600; padding:.03rem .38rem; border-radius:5px; }
+    .bh-gloss { display:grid; grid-template-columns:1fr 1fr; gap:.55rem .9rem; }
+    .bh-gloss > div { display:flex; flex-direction:column; }
+    .bh-gloss b { font-size:.84rem; color:#1d2939; }
+    .bh-gloss span { font-size:.78rem; color:#667085; line-height:1.5; }
+    .bh-note { margin-top:1.1rem; background:#f8fafc; border:1px solid #eef1f4; border-radius:9px; padding:.7rem .9rem; font-size:.82rem; color:#475467; }
+    .bh-actions { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.6rem; }
+    .bh-act { border:1px solid #e3e6ea; border-radius:10px; padding:.7rem .8rem; border-top:3px solid #cbd5e1; background:#fff; }
+    .bh-act.a-run { border-top-color:#64748b; } .bh-act.a-auto { border-top-color:#16a34a; } .bh-act.a-promote { border-top-color:#d97706; }
+    .bh-act-h { font-weight:700; font-size:.88rem; color:#1d2939; display:flex; align-items:center; gap:.4rem; margin-bottom:.3rem; }
+    .bh-act.a-run .bh-act-h .bi { color:#64748b; } .bh-act.a-auto .bh-act-h .bi { color:#16a34a; } .bh-act.a-promote .bh-act-h .bi { color:#d97706; }
+    .bh-act-d { font-size:.8rem; color:#475467; line-height:1.55; }
+    .bh-act-d b { color:#1d2939; }
+    @media (max-width:640px){ .bh-arrow{ display:none; } .bh-gloss{ grid-template-columns:1fr; } .bh-actions{ grid-template-columns:1fr; } }
+    /* 크론 설정 모달 — 폭 확대 + 넉넉한 여백 */
+    .cron-modal .modal-dialog { max-width:600px; }
+    .cron-modal .modal-content { border:none; border-radius:16px; box-shadow:0 24px 64px rgba(16,24,40,.22); }
+    .cron-modal .modal-header { border-bottom:1px solid #eef1f4; padding:1.25rem 1.6rem; }
+    .cron-modal .modal-title { font-size:1.06rem; }
+    .cron-modal .modal-body { padding:1.6rem; }
+    .cron-modal .modal-footer { border-top:1px solid #eef1f4; padding:1rem 1.6rem; gap:.6rem; }
+    .cron-modal label.fl { font-size:.9rem; font-weight:600; color:#1d2939; margin-bottom:.6rem; display:block; }
+    .cron-modal .form-control { border-radius:9px; border-color:#d8dce1; font-size:.98rem; padding:.6rem .85rem; }
+    .cron-modal .form-control:focus { border-color:#84caff; box-shadow:0 0 0 3px rgba(13,110,253,.1); }
+    .cron-modal .form-check-label { font-size:.92rem; }
+    .cron-suggest { font-size:.85rem; color:#667085; margin-top:.6rem; }
+    .cron-preset { font-size:.88rem; font-weight:500; border-radius:8px; border:1px solid #d8dce1; background:#fff; color:#344054; padding:.45rem .9rem; transition:background .12s, border-color .12s; }
+    .cron-preset:hover { background:#f5f7f9; border-color:#c3c9d2; color:#101828; }
+    .cron-preview { background:#f5f7f9; border:1px solid #e3e6ea; border-radius:10px; padding:.85rem 1rem; font-size:.98rem; color:#1d2939; display:flex; align-items:center; }
+    .cron-preview.invalid { background:#fef3f2; border-color:#fecdca; color:#b42318; }
+    .cron-note { font-size:.88rem; background:#fffaeb; border:1px solid #fedf89; color:#854d0e; border-radius:10px; padding:.85rem 1rem; line-height:1.55; }
+    .cron-env-help { font-size:.82rem; color:#475467; margin-bottom:.7rem; }
+    .cron-env-switch { display:inline-flex; border:1px solid #d8dce1; border-radius:9px; overflow:hidden; }
+    .cron-env-btn { border:none; background:#fff; color:#667085; font-size:.85rem; font-weight:600; padding:.4rem 1.1rem; border-right:1px solid #e3e6ea; cursor:pointer; transition:background .12s; }
+    .cron-env-btn:last-child { border-right:none; }
+    .cron-env-btn:hover { background:#f3f6f9; }
+    .cron-env-btn.active { background:#0d6efd; color:#fff; }
+</style>
+
+<!-- 헤더: 브레드크럼 + 타이틀 + 환경 스위처 -->
+<div class="row mb-3">
+    <div class="col-12 d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1 small">
+                    <li class="breadcrumb-item"><a href="/">대시보드</a></li>
+                    <li class="breadcrumb-item active">프로젝트 설정</li>
+                </ol>
+            </nav>
+            <h3 class="mb-0"><i class="bi bi-shield-lock me-2 text-primary"></i>{{ project.name }}
+                <span class="badge bg-secondary text-uppercase ms-1 align-middle">{{ project.project_type }}</span>
+            </h3>
+        </div>
+    </div>
+</div>
+
+<!-- 환경 컨텍스트 스트립 — 적용 사다리(dev→rc→prod) -->
+<div class="row mb-3"><div class="col-12">
+    <div class="ps-envstrip env-dev" id="env-strip">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="fw-semibold text-secondary"><i class="bi bi-hdd-network me-1"></i>환경</span>
+            <div class="env-ladder" role="tablist" aria-label="환경 선택 (적용 사다리)">
+                <input type="radio" class="btn-check" name="ps-env" id="env-dev" value="dev" checked>
+                <label class="env-stage" for="env-dev" data-env="dev">
+                    <span class="es-name"><i class="bi bi-code-slash me-1"></i>DEV</span>
+                    <span class="es-role">개발 · sandbox</span>
+                </label>
+                <span class="env-arrow" aria-hidden="true"><i class="bi bi-arrow-right-short"></i></span>
+                <input type="radio" class="btn-check" name="ps-env" id="env-rc" value="rc">
+                <label class="env-stage" for="env-rc" data-env="rc">
+                    <span class="es-name"><i class="bi bi-cone-striped me-1"></i>RC</span>
+                    <span class="es-role">검증 · live</span>
+                    <span class="es-skip"><i class="bi bi-slash-circle me-1"></i>배치 제외</span>
+                </label>
+                <span class="env-arrow" aria-hidden="true"><i class="bi bi-arrow-right-short"></i></span>
+                <input type="radio" class="btn-check" name="ps-env" id="env-prod" value="prod">
+                <label class="env-stage" for="env-prod" data-env="prod">
+                    <span class="es-name"><i class="bi bi-rocket-takeoff me-1"></i>PROD</span>
+                    <span class="es-role">운영</span>
+                </label>
+            </div>
+        </div>
+        <span id="env-hint" class="fw-medium"></span>
+    </div>
+</div></div>
+
+<div class="row">
+    <!-- 좌측 사이드바 -->
+    <div class="col-lg-2 col-md-3 mb-3">
+        <div class="nav flex-column nav-pills ps-side" role="tablist" aria-orientation="vertical">
+            <button class="nav-link active" id="tab-overview" data-bs-toggle="pill" data-bs-target="#pane-overview" type="button" role="tab"><i class="bi bi-grid"></i>Overview</button>
+            <button class="nav-link" id="tab-payment" data-bs-toggle="pill" data-bs-target="#pane-payment" type="button" role="tab"><i class="bi bi-credit-card"></i>결제</button>
+            <button class="nav-link" id="tab-auth" data-bs-toggle="pill" data-bs-target="#pane-auth" type="button" role="tab"><i class="bi bi-key"></i>인증</button>
+            <button class="nav-link" id="tab-mail" data-bs-toggle="pill" data-bs-target="#pane-mail" type="button" role="tab"><i class="bi bi-envelope"></i>메일</button>
+            <button class="nav-link" id="tab-storage" data-bs-toggle="pill" data-bs-target="#pane-storage" type="button" role="tab"><i class="bi bi-hdd-stack"></i>스토리지</button>
+            <button class="nav-link" id="tab-kb" data-bs-toggle="pill" data-bs-target="#pane-kb" type="button" role="tab"><i class="bi bi-journal-richtext"></i>지식베이스</button>
+            <button class="nav-link" id="tab-settings" data-bs-toggle="pill" data-bs-target="#pane-settings" type="button" role="tab"><i class="bi bi-sliders"></i>Settings</button>
+            <button class="nav-link" id="tab-batch" data-bs-toggle="pill" data-bs-target="#pane-batch" type="button" role="tab"><i class="bi bi-clock-history"></i>Scheduled Jobs</button>
+            <button class="nav-link" id="tab-migration" data-bs-toggle="pill" data-bs-target="#pane-migration" type="button" role="tab"><i class="bi bi-database-up"></i>마이그레이션</button>
+            <button class="nav-link" id="tab-logs" data-bs-toggle="pill" data-bs-target="#pane-logs" type="button" role="tab"><i class="bi bi-journal-text"></i>Logs</button>
+        </div>
+    </div>
+
+    <!-- 우측 콘텐츠 -->
+    <div class="col-lg-10 col-md-9">
+        <div class="tab-content" id="psTabContent">
+            <!-- Overview -->
+            <div class="tab-pane fade show active" id="pane-overview" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="ps-section-title">Overview</div>
+                        <div class="ps-section-desc">설정이 어느 환경에 적용됐는지 한눈에 봅니다. <b>○ 미설정</b> 칸 = 환경 간 누락(drift). <b>칸을 클릭</b>하면 그 환경 설정으로 이동해 값을 입력할 수 있습니다.</div>
+                    </div>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="loadOverview()"><i class="bi bi-arrow-clockwise"></i> 새로고침</button>
+                </div>
+                <div id="env-matrix" class="text-muted mb-4">로딩중...</div>
+                <div class="ps-section-title" style="font-size:1rem">현재 환경 상세 <span class="text-uppercase fw-semibold" id="ov-env-label"></span></div>
+                <div class="row g-3 mt-1" id="overview-stats"><div class="col-12 text-muted">로딩중...</div></div>
+            </div>
+
+            <!-- 결제 -->
+            <div class="tab-pane fade" id="pane-payment" role="tabpanel">
+                <div class="ps-section-title">결제</div>
+                <div class="ps-section-desc">Stripe 키와 상품(Product/Price)을 관리합니다. dev는 sandbox 키, rc/prod는 live 키를 사용하세요.</div>
+                <div class="card ps-card mb-4">
+                    <div class="card-header"><i class="bi bi-key-fill me-1"></i>Stripe 키</div>
+                    <div class="card-body">
+                        <form id="payment-form" class="row g-3">
+                            <div class="col-lg-4 col-md-6">
+                                <label class="form-label">Publishable Key</label>
+                                <input type="text" class="form-control" id="pay-pk" placeholder="pk_live_...">
+                                <div class="form-text">공개 키 (평문 노출 가능)</div>
+                            </div>
+                            <div class="col-lg-4 col-md-6">
+                                <label class="form-label">Secret Key <span id="pay-sk-badge"></span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="pay-sk" autocomplete="off" placeholder="sk_...">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="toggleSecret('pay-sk', this)"><i class="bi bi-eye"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-lg-4 col-md-6">
+                                <label class="form-label">Webhook Secret <span id="pay-whsec-badge"></span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="pay-whsec" autocomplete="off" placeholder="whsec_...">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="toggleSecret('pay-whsec', this)"><i class="bi bi-eye"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-12 d-flex align-items-center gap-2">
+                                <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>저장</button>
+                                <span class="form-text mb-0">비밀 키는 비워두면 기존 값이 유지됩니다.</span>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                <div class="card ps-card">
+                    <div class="card-header"><i class="bi bi-box-seam me-1"></i>상품 (Product / Price)</div>
+                    <div class="card-body">
+                        <div class="row g-2 align-items-end mb-2">
+                            <div class="col-lg-6 col-md-12"><label class="form-label small">Stripe 상품 가져오기</label>
+                                <select class="form-select form-select-sm" id="stripe-product-select"><option value="">불러오는 중...</option></select>
+                            </div>
+                            <div class="col-lg-2 col-md-4"><label class="form-label small">플랜 key</label>
+                                <input class="form-control form-control-sm" id="import-plan-key" placeholder="basic / pro">
+                            </div>
+                            <div class="col-lg-1 col-md-2"><label class="form-label small" title="무료=0, 높을수록 상위 등급">레벨</label>
+                                <input type="number" class="form-control form-control-sm" id="import-plan-level" value="1" min="0">
+                            </div>
+                            <div class="col-lg-2 col-md-3"><button class="btn btn-success btn-sm w-100" id="import-product-btn" onclick="importProduct()"><i class="bi bi-plus-lg"></i> 연결</button></div>
+                            <div class="col-lg-1 col-md-3"><button class="btn btn-outline-secondary btn-sm w-100" onclick="loadStripeProducts()" title="새로고침"><i class="bi bi-arrow-clockwise"></i></button></div>
+                        </div>
+                        <div class="form-text mb-3">상품/가격은 <a href="https://dashboard.stripe.com/products" target="_blank">Stripe 대시보드</a>에서 생성·관리합니다(단일 출처). 여기서는 쓸 상품을 골라 <b>플랜 등급(key·레벨)</b>을 붙여 연결합니다. 월/연 같은 등급이면 같은 레벨을 주세요. 무료 플랜은 상품 없이 레벨 0으로 취급됩니다.</div>
+                        <div id="product-list"></div>
+                    </div>
+                </div>
+                <div class="card ps-card mt-4">
+                    <div class="card-header"><i class="bi bi-clipboard-check me-1"></i>연동 테스트</div>
+                    <div class="card-body">
+                        <p class="text-muted small mb-3">현재 환경(<span class="text-uppercase fw-semibold" id="pay-test-env"></span>)의 Stripe 키로 실제 호출합니다. rc/prod는 실제 결제·환불이 발생할 수 있습니다.</p>
+                        <div class="d-flex flex-wrap gap-3 align-items-end mb-3">
+                            <button class="btn btn-outline-primary btn-sm" onclick="testPayKey()"><i class="bi bi-key me-1"></i>키 검증</button>
+                            <button class="btn btn-outline-primary btn-sm" onclick="testCheckout('payment')"><i class="bi bi-cart-check me-1"></i>단건 결제 테스트</button>
+                            <button class="btn btn-outline-primary btn-sm" onclick="testCheckout('subscription')"><i class="bi bi-arrow-repeat me-1"></i>구독 결제 테스트</button>
+                            <div class="d-flex gap-1 align-items-end">
+                                <div><label class="form-label small mb-1">Refund 테스트</label><input class="form-control form-control-sm" id="refund-pi" placeholder="pi_..." style="min-width:220px"></div>
+                                <button class="btn btn-outline-danger btn-sm" onclick="testRefund()"><i class="bi bi-arrow-counterclockwise me-1"></i>환불</button>
+                            </div>
+                        </div>
+                        <div id="pay-test-result"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 인증 -->
+            <div class="tab-pane fade" id="pane-auth" role="tabpanel">
+                <div class="ps-section-title">인증</div>
+                <div class="ps-section-desc">provider별 OAuth 자격증명을 등록합니다. 자격증명을 등록하면 활성, 비우면 비활성입니다. callback URL은 서비스 도메인에 등록하세요.</div>
+                <div id="oauth-sections"></div>
+            </div>
+
+            <!-- 메일 -->
+            <div class="tab-pane fade" id="pane-mail" role="tabpanel">
+                <div class="ps-section-title">메일 (Resend)</div>
+                <div class="ps-section-desc">Resend 계정 하나로 <b>두 종류</b>의 메일이 나갑니다. 보내는 방법·무료 한도·필요한 키 권한이 모두 달라서 자격증명도 따로 저장합니다. 발신 주소는 인증된 도메인이어야 합니다.</div>
+
+                <div class="card ps-card mb-4">
+                    <div class="card-header"><i class="bi bi-diagram-2 me-1"></i>Resend에서 이 둘은 어떻게 나뉘나</div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-2" style="font-size:.86rem">
+                            <thead><tr>
+                                <th style="width:9rem"></th>
+                                <th><i class="bi bi-envelope-fill me-1"></i>트랜잭션 (SMTP)</th>
+                                <th><i class="bi bi-megaphone-fill me-1"></i>캠페인 (Broadcasts)</th>
+                            </tr></thead>
+                            <tbody>
+                                <tr><td class="text-muted">용도</td><td>인증코드 · 비번 재설정 (1명에게 1통)</td><td>CRM 안내메일 (명단에 일괄 발송)</td></tr>
+                                <tr><td class="text-muted">보내는 방법</td><td><code>smtp.resend.com:465</code> (nodemailer)</td><td><code>api.resend.com</code> REST 호출</td></tr>
+                                <tr><td class="text-muted">무료 한도</td><td>3,000통/월 · <b>100통/일</b></td><td>연락처 <b>1,000명</b> · 발송 무제한</td></tr>
+                                <tr><td class="text-muted">키 권한</td><td>Sending access로 충분</td><td><b>Full access 필요</b></td></tr>
+                                <tr><td class="text-muted">수신거부</td><td>없음 (거래 메일)</td><td>Resend가 링크 호스팅 + 억제목록 자동</td></tr>
+                                <tr><td class="text-muted">Resend 대시보드</td><td>Emails</td><td>Broadcasts / Audiences</td></tr>
+                                <tr><td class="text-muted">발신 주소</td><td><code>SMTP_FROM</code></td><td><code>CRM_MAIL_FROM</code> (비우면 <code>SMTP_FROM</code> 사용)</td></tr>
+                                <tr><td class="text-muted">주입되는 env</td><td><code>SMTP_*</code></td><td><code>RESEND_API_KEY</code> · <code>CRM_MAIL_FROM</code> · <code>CRM_SENDER_ADDRESS</code> · <code>CRM_INQUIRY_CONTACT</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="form-text mb-0"><i class="bi bi-info-circle me-1"></i><b>두 한도는 서로 별개입니다.</b> 캠페인을 아무리 보내도 인증메일의 100통/일이 줄지 않고, 그 반대도 같습니다. 한쪽만 쓰는 것도 정상입니다 — 어드민은 캠페인만, 부모 앱은 트랜잭션만 씁니다.</div>
+                    </div>
+                </div>
+
+                <div class="card ps-card mb-4">
+                    <div class="card-header"><i class="bi bi-envelope-fill me-1"></i>① 트랜잭션 메일 (SMTP) <span class="text-muted fw-normal small ms-1">인증코드 · 비번 재설정</span></div>
+                    <div class="card-body">
+                        <form id="mail-form" class="row g-3">
+                            <div class="col-lg-5 col-md-8">
+                                <label class="form-label">SMTP Host</label>
+                                <input type="text" class="form-control" id="mail-host" placeholder="smtp.resend.com">
+                            </div>
+                            <div class="col-lg-2 col-md-4">
+                                <label class="form-label">Port</label>
+                                <input type="number" class="form-control" id="mail-port" placeholder="465">
+                                <div class="form-text">465=TLS, 587=STARTTLS</div>
+                            </div>
+                            <div class="col-lg-5 col-md-12">
+                                <label class="form-label">From <span class="text-muted small">(인증 도메인)</span></label>
+                                <input type="text" class="form-control" id="mail-from" placeholder="no-reply@mail.minnanocare.jp">
+                            </div>
+                            <div class="col-lg-5 col-md-6">
+                                <label class="form-label">Username</label>
+                                <input type="text" class="form-control" id="mail-user" placeholder="resend">
+                            </div>
+                            <div class="col-lg-5 col-md-6">
+                                <label class="form-label">Password (API 키) <span id="mail-pass-badge"></span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="mail-pass" autocomplete="off" placeholder="re_...">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="toggleSecret('mail-pass', this)"><i class="bi bi-eye"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-12 d-flex align-items-center gap-2">
+                                <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>저장</button>
+                                <span class="form-text mb-0">비밀 키는 비워두면 기존 값이 유지됩니다.</span>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                <div class="card ps-card mb-4">
+                    <div class="card-header"><i class="bi bi-send-check me-1"></i>발송 테스트 <span class="text-muted fw-normal small ms-1">트랜잭션(SMTP) 경로</span></div>
+                    <div class="card-body">
+                        <p class="text-muted small mb-3">현재 환경(<span class="text-uppercase fw-semibold" id="mail-test-env"></span>)의 저장된 SMTP 키로 테스트 메일 1통을 실제 발송합니다.</p>
+                        <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+                            <div><label class="form-label small mb-1">수신 주소</label><input class="form-control form-control-sm" id="mail-test-to" placeholder="you@example.com" style="min-width:240px"></div>
+                            <button class="btn btn-outline-primary btn-sm" onclick="testMailSend()"><i class="bi bi-send me-1"></i>테스트 발송</button>
+                        </div>
+                        <div id="mail-test-result"></div>
+                    </div>
+                </div>
+
+                <div class="card ps-card">
+                    <div class="card-header"><i class="bi bi-megaphone-fill me-1"></i>② 캠페인 메일 (REST API) <span class="text-muted fw-normal small ms-1">Broadcasts · CRM 안내메일</span></div>
+                    <div class="card-body">
+                        <p class="text-muted small mb-3">연락처·세그먼트·브로드캐스트를 만드는 REST API 키입니다. SMTP 키와 <b>다른 키여도 됩니다</b> — 용도별로 나눠 두면 유출 시 그 키만 새로 발급해 덮어쓰면 됩니다.</p>
+                        <form id="mail-campaign-form" class="row g-3">
+                            <div class="col-lg-7 col-md-9">
+                                <label class="form-label">Resend API 키 <span class="text-muted small">(Full access)</span> <span id="mail-campaign-badge"></span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="mail-campaign-key" autocomplete="off" placeholder="re_...">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="toggleSecret('mail-campaign-key', this)"><i class="bi bi-eye"></i></button>
+                                </div>
+                                <div class="form-text"><b>Sending access 키를 넣으면 동작하지 않습니다</b> — 연락처·브로드캐스트 API가 <code>401 restricted_api_key</code>로 거부합니다. Resend → API Keys → Create API key → Permission을 <b>Full access</b>로 만드세요.</div>
+                            </div>
+                            <div class="col-lg-5 col-md-9">
+                                <label class="form-label">발신 주소 <span class="text-muted small">(캠페인만 쓰는 프로젝트는 필수)</span></label>
+                                <input type="text" class="form-control" id="mail-campaign-from" placeholder="no-reply@mail.minnanocare.jp">
+                                <div class="form-text">키가 있어도 <b>발신 주소가 없으면 캠페인은 못 보냅니다</b> — Resend REST 는 <code>from</code> 이 필수입니다. 비우면 위 ① SMTP 의 From 을 쓰지만, <b>SMTP 를 안 쓰는 프로젝트는 그 값도 없으므로 여기에 직접 입력</b>해야 합니다.</div>
+                            </div>
+                            <div class="col-12">
+                                <hr class="my-1">
+                                <div class="fw-semibold small mb-1"><i class="bi bi-card-text me-1"></i>안내메일 고정 푸터 <span class="text-muted fw-normal">(선택 입력)</span></div>
+                                <div class="form-text mt-0">CRM 안내메일 <b>모든 통</b>의 맨 아래에 붙는 고정 문구입니다. 비워 두면 앱이 그 행을 <b>「미설정」으로 남겨</b> 발송합니다 — 값을 지어내지 않습니다. 수신거부 링크는 Resend 가 자동으로 붙이므로 여기서 입력하지 않습니다.</div>
+                            </div>
+                            <div class="col-lg-7 col-md-9">
+                                <label class="form-label">송신자 주소 <span class="text-muted small">(발신 사업자 주소)</span></label>
+                                <input type="text" class="form-control" id="mail-campaign-sender-address" placeholder="〒100-0001 東京都千代田区…">
+                                <div class="form-text">메일 본문의 <code>送信者住所:</code> 뒤에 그대로 실립니다. <b>특정상거래법 표기</b>라 등기 주소인지 사무소 주소인지는 사업 판단입니다 — 확실한 값만 넣으세요(틀린 값이 빈 값보다 나쁩니다).</div>
+                            </div>
+                            <div class="col-lg-5 col-md-9">
+                                <label class="form-label">문의 접수처 <span class="text-muted small">(메일 주소 또는 URL)</span></label>
+                                <input type="text" class="form-control" id="mail-campaign-inquiry-contact" placeholder="support@example.jp 또는 https://…/contact">
+                                <div class="form-text">메일 본문의 <code>お問い合わせ:</code> 뒤에 그대로 실립니다. 앱이 문자열로 쓰므로 <b>메일 주소·문의 페이지 URL 둘 다</b> 됩니다.</div>
+                            </div>
+                            <div class="col-12 d-flex align-items-center gap-2">
+                                <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>저장</button>
+                                <span class="form-text mb-0">API 키를 비워두면 기존 키가 유지됩니다. <b>저장 후 해당 환경을 재배포해야 앱에 반영됩니다</b>(env 는 배포 시점에 박힙니다) — 푸터 값도 같습니다. 저장만 하고 재배포하지 않으면 메일은 <b>계속 종전 값으로</b> 나갑니다.</span>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 스토리지 (S3) -->
+            <div class="tab-pane fade" id="pane-storage" role="tabpanel">
+                <div class="ps-section-title">스토리지 (S3)</div>
+                <div class="ps-section-desc">비공개 사용자 업로드(오디오·PDF·이미지 등)를 담는 S3 버킷입니다. 파일 종류는 버킷이 아니라 prefix(<code>audio/</code> <code>documents/</code> …)로 구분합니다. <b>[S3 생성/연결]</b>을 누르면 버킷·스코프된 IAM 키·정책까지 자동 생성됩니다. rc는 prod 버킷을 공유합니다.</div>
+                <div class="card ps-card mb-4">
+                    <div class="card-header"><i class="bi bi-hdd-stack-fill me-1"></i>S3 버킷</div>
+                    <div class="card-body">
+                        <div id="storage-rc-note" class="alert alert-info py-2 small d-none">rc는 <b>prod 버킷을 공유</b>합니다(RC=prod DB와 동일 사상). 생성은 prod 환경에서 하세요.</div>
+                        <div class="row g-3 align-items-end">
+                            <div class="col-lg-6">
+                                <label class="form-label">버킷 <span id="storage-status-badge"></span></label>
+                                <input type="text" class="form-control" id="storage-bucket" readonly placeholder="미생성 — [S3 생성/연결]을 누르세요">
+                            </div>
+                            <div class="col-lg-3">
+                                <label class="form-label">리전</label>
+                                <input type="text" class="form-control" id="storage-region" readonly placeholder="ap-northeast-1">
+                            </div>
+                            <div class="col-lg-3">
+                                <label class="form-label">IAM 키</label>
+                                <input type="text" class="form-control" id="storage-key" readonly placeholder="—">
+                            </div>
+                            <div class="col-lg-6">
+                                <label class="form-label">Prefix <span class="text-muted small">(버킷 내 공통 접두사, 보통 비움)</span></label>
+                                <input type="text" class="form-control" id="storage-prefix" placeholder="(없음)">
+                            </div>
+                            <div class="col-12 d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-primary" id="storage-provision-btn" onclick="provisionStorage()"><i class="bi bi-magic me-1"></i>S3 생성/연결</button>
+                                <button type="button" class="btn btn-outline-secondary" onclick="saveStoragePrefix()"><i class="bi bi-save me-1"></i>Prefix 저장</button>
+                                <span class="form-text mb-0">버킷·키는 한 번 생성되면 자동 주입됩니다(<code>S3_BUCKET</code> 등). 자격증명 미설정 시 부트스트랩(docs/storage_provisioning_bootstrap.md) 필요.</span>
+                            </div>
+                        </div>
+                        <div id="storage-result" class="mt-3"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 지식베이스 (RAG KB) -->
+            <div class="tab-pane fade" id="pane-kb" role="tabpanel">
+                <div class="ps-section-title">지식베이스 (RAG)</div>
+                <div class="ps-section-desc">업로드한 문서·URL을 임베딩해 <b>대화하기/질문</b> 답변의 근거(KB)로 씁니다. KB는 <b>이름 있는 컬렉션</b>(예: <code>minnanocare-doc</code>)으로 저장되고, 프로젝트마다 참조할 컬렉션을 <b>골라서</b> 씁니다(여러 개 가능, 다른 프로젝트가 만든 컬렉션도 선택 가능 = 공유).</div>
+
+                <div class="card ps-card mb-4">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-collection me-1"></i>참조 컬렉션 <span class="text-muted small">(이 프로젝트가 RAG로 쓸 컬렉션 — 1개 이상이면 자동 활성)</span></span>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveKbConfig()"><i class="bi bi-save me-1"></i>참조 저장</button>
+                    </div>
+                    <div class="card-body">
+                        <div id="kb-collections"><div class="text-muted small">불러오는 중…</div></div>
+                        <div id="kb-effective-note" class="form-text mt-2"></div>
+                    </div>
+                </div>
+
+                <div class="card ps-card mb-4">
+                    <div class="card-header"><i class="bi bi-plus-circle me-1"></i>문서 업로드 (컬렉션에 적재)</div>
+                    <div class="card-body">
+                        <div class="row g-2 align-items-end mb-3">
+                            <div class="col-lg-12">
+                                <label class="form-label">대상 컬렉션 이름 <span class="text-muted small">(자동 제안: 프로젝트명-분류. 직접 수정 가능. 새 이름이면 컬렉션 생성)</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text" id="kb-prefix">…-</span>
+                                    <input type="text" class="form-control" id="kb-child" placeholder="doc" oninput="updateKbTargetKey()">
+                                    <span class="input-group-text text-muted">→</span>
+                                    <input type="text" class="form-control" id="kb-target-key" placeholder="projectname-doc">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row g-2 align-items-end mb-2">
+                            <div class="col-lg-9">
+                                <label class="form-label">URL</label>
+                                <input type="text" class="form-control" id="kb-url" placeholder="https://… (문서/페이지 URL)">
+                            </div>
+                            <div class="col-lg-3">
+                                <button type="button" class="btn btn-outline-primary w-100" onclick="addKbUrl()"><i class="bi bi-link-45deg me-1"></i>URL 추가</button>
+                            </div>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-lg-9">
+                                <label class="form-label">파일 업로드 <span class="text-muted small">(PDF·docx·xlsx·csv·txt 등)</span></label>
+                                <input type="file" class="form-control" id="kb-file">
+                            </div>
+                            <div class="col-lg-3">
+                                <button type="button" class="btn btn-outline-primary w-100" id="kb-upload-btn" onclick="uploadKbFile()"><i class="bi bi-upload me-1"></i>파일 업로드</button>
+                            </div>
+                        </div>
+                        <div id="kb-add-note" class="form-text mt-2"></div>
+                    </div>
+                </div>
+
+                <div class="card ps-card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-collection me-1"></i>소스 목록</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="loadKbSources()"><i class="bi bi-arrow-clockwise"></i></button>
+                    </div>
+                    <div class="card-body">
+                        <div id="kb-sources"><div class="text-muted small">불러오는 중…</div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings -->
+            <div class="tab-pane fade" id="pane-settings" role="tabpanel">
+                <div class="ps-section-title">환경 설정</div>
+                <div class="ps-section-desc">허용 origin, webhook URL, 상태를 설정합니다. (활성 인증 provider는 인증 탭에서 관리)</div>
+                <div class="card ps-card">
+                    <div class="card-body">
+                        <form id="settings-form" class="row g-3">
+                            <div class="col-lg-6 col-md-8">
+                                <label class="form-label">Allowed Origins <span class="text-muted small">(한 줄에 하나)</span></label>
+                                <textarea class="form-control" id="set-origins" rows="3" placeholder="https://www.minnanocare.jp"></textarea>
+                            </div>
+                            <div class="col-lg-3 col-md-4">
+                                <label class="form-label">Status</label>
+                                <select class="form-select" id="set-status"><option value="active">active</option><option value="suspended">suspended</option></select>
+                            </div>
+                            <div class="col-lg-9 col-md-12">
+                                <label class="form-label">Webhook URL</label>
+                                <input class="form-control" id="set-webhook" placeholder="https://www.minnanocare.jp/webhooks/stripe">
+                                <div class="form-text">서비스 측 Stripe webhook 수신 URL (참조값)</div>
+                            </div>
+                            <div class="col-12"><button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>저장</button></div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 배치 (Scheduled Jobs) -->
+            <div class="tab-pane fade" id="pane-batch" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="ps-section-title">Scheduled Jobs (배치)</div>
+                        <div class="ps-section-desc">앱의 주기 작업(<code>/api/cron/{job}</code>)을 감시·제어합니다.</div>
+                    </div>
+                    <button class="btn btn-outline-secondary btn-sm flex-shrink-0" onclick="openBatchHelp()"><i class="bi bi-diagram-3 me-1"></i>작동 방식</button>
+                </div>
+                <!-- 환경 완전 독립 운영 (dev / prod 각자 cron·자동실행) -->
+                <div class="bj-flow">
+                    <div class="bj-step" style="flex:1">
+                        <div class="bj-step-h"><i class="bi bi-diagram-2 me-1 text-primary"></i>dev · prod 완전 독립 운영</div>
+                        <div class="bj-step-d"><b>위 환경 띠에서 고른 환경(DEV/PROD)의 잡만</b> 보여줍니다. 각 환경의 cron·자동 실행은 따로. <span class="text-muted">수동(dry-run/실제) · 자동(ON/OFF) · prod 첫 ON 시 EventBridge 자동 생성. 자세히는 <a href="#" onclick="openBatchHelp();return false;">[작동 방식]</a></span></div>
+                    </div>
+                    <span class="bj-flow-skip"><i class="bi bi-slash-circle"></i>RC는 prod DB 공유로 배치 제외</span>
+                </div>
+                <div class="bj-toolbar" id="batch-toolbar">
+                    <button id="batch-discover-btn" class="btn btn-outline-primary btn-sm" onclick="discoverBatch()"><i class="bi bi-arrow-repeat me-1"></i>DEV에서 감지</button>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="loadBatch()"><i class="bi bi-arrow-clockwise me-1"></i>새로고침</button>
+                    <input type="search" id="batch-search" class="form-control form-control-sm" style="max-width:200px" placeholder="잡 검색..." oninput="renderBatchList()">
+                    <div class="ms-auto bj-legend">
+                        <span class="d-inline-flex align-items-center gap-1"><span class="bj-sq s-success"></span>성공</span>
+                        <span class="d-inline-flex align-items-center gap-1"><span class="bj-sq s-fail"></span>실패</span>
+                        <span class="d-inline-flex align-items-center gap-1"><span class="bj-sq s-aborted"></span>중단</span>
+                        <span class="d-inline-flex align-items-center gap-1"><span class="bj-sq s-success dry"></span>dry-run</span>
+                    </div>
+                </div>
+                <div id="batch-msg" class="small mb-2"></div>
+                <div id="batch-list" class="text-muted">로딩중...</div>
+                <div id="batch-detail" class="d-none"></div>
+            </div>
+
+            <!-- 마이그레이션 (dev→prod 또는 다른 프로젝트 dev→dev, 테이블 단위) -->
+            <div class="tab-pane fade" id="pane-migration" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="ps-section-title">데이터 마이그레이션</div>
+                        <div class="ps-section-desc">좌측 <b>출처 DB</b> 테이블을 클릭하면 우측 <b>대상 DB</b>의 같은 테이블로 데이터를 복사합니다. 방식은 <b>UPSERT</b>(같은 PK는 출처 값으로 갱신, 대상에만 있던 row는 보존).</div>
+                    </div>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="loadMigration()"><i class="bi bi-arrow-clockwise"></i> 새로고침</button>
+                </div>
+
+                <!-- 모드 선택: 이 프로젝트 prod / 다른 프로젝트 dev -->
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-2 p-2 rounded border bg-light">
+                    <span class="small fw-bold">복사 대상:</span>
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input" type="radio" name="migMode" id="migModeProd" value="prod" checked onchange="onMigModeChange()">
+                        <label class="form-check-label small" for="migModeProd">이 프로젝트 <b>prod</b></label>
+                    </div>
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input" type="radio" name="migMode" id="migModeDev" value="dev" onchange="onMigModeChange()">
+                        <label class="form-check-label small" for="migModeDev">다른 프로젝트 <b>dev</b></label>
+                    </div>
+                    <div id="mig-source-wrap" class="d-none d-flex align-items-center gap-2 ms-md-2">
+                        <span class="small text-muted">현재 프로젝트 → 대상 프로젝트:</span>
+                        <select id="mig-source-select" class="form-select form-select-sm" style="width:auto;min-width:220px" onchange="loadMigration()">
+                            <option value="">불러오는 중...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row g-3 mt-1">
+                    <div class="col-md-6">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge bg-info text-dark"><i class="bi bi-hdd me-1"></i><span id="mig-src-label">dev DB</span></span>
+                            <span class="small text-muted">테이블 클릭 → 대상으로 복사</span>
+                        </div>
+                        <div id="mig-dev-list" class="text-muted small">로딩중...</div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge bg-danger"><i class="bi bi-hdd-fill me-1"></i><span id="mig-dst-label">prod DB</span></span>
+                            <span class="small text-muted">읽기 전용 (현재 상태)</span>
+                        </div>
+                        <div id="mig-prod-list" class="text-muted small">로딩중...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Logs -->
+            <div class="tab-pane fade" id="pane-logs" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="ps-section-title">감사 로그</div>
+                        <div class="ps-section-desc">secret·config 변경 이력입니다.</div>
+                    </div>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="loadLogs()"><i class="bi bi-arrow-clockwise"></i> 새로고침</button>
+                </div>
+                <div id="logs-content" class="text-muted">로딩중...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 크론 설정 모달 -->
+<div class="modal fade cron-modal" id="cronModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title mb-0"><i class="bi bi-gear me-2 text-secondary"></i>스케줄 설정 · <code id="cron-job-name"></code></h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="cron-env-help"><i class="bi bi-info-circle me-1"></i><span id="cron-env-label" class="text-primary fw-bold"></span> 환경의 스케줄을 설정합니다. (dev / prod는 완전 독립 — 각 환경에서 따로 설정)</div>
+        <label class="fl">실행 주기 (cron)</label>
+        <div class="d-flex gap-2 mb-3 flex-wrap">
+          <button class="cron-preset" onclick="applyPreset('0 3 * * *')">매일 03:00</button>
+          <button class="cron-preset" onclick="applyPreset('0 4 * * 1')">매주 월 04:00</button>
+          <button class="cron-preset" onclick="applyPreset('0 5 1 * *')">매월 1일 05:00</button>
+          <button class="cron-preset" onclick="applyPreset('0 * * * *')">매시간</button>
+          <button class="cron-preset" onclick="applyPreset('*/30 * * * *')">30분마다</button>
+        </div>
+        <input type="text" class="form-control font-monospace" id="cron-expr" oninput="cronPreview()" placeholder="분 시 일 월 요일  (예: 7 3 * * *)">
+        <div class="cron-suggest">앱 제안: <code id="cron-suggested"></code></div>
+        <div id="cron-preview" class="cron-preview mt-3 mb-4"></div>
+        <div class="row g-3 mb-4">
+          <div class="col-6">
+            <label class="fl">batch_size <span class="text-muted fw-normal">· 1회 처리</span></label>
+            <input type="number" class="form-control" id="cron-batch" min="1">
+          </div>
+          <div class="col-6">
+            <label class="fl">max_delete <span class="text-muted fw-normal">· 서킷브레이커</span></label>
+            <input type="number" class="form-control" id="cron-maxdel" min="1">
+          </div>
+        </div>
+        <div class="cron-note"><i class="bi bi-info-circle me-1"></i>여기선 <b>스케줄(cron)만</b> 저장합니다. 실제 <b>자동 실행 ON/OFF</b>는 각 환경 레인의 <b>[자동 실행 켜기/끄기]</b> 토글로 제어합니다.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="bj-ghost" data-bs-dismiss="modal">취소</button>
+        <button class="bj-run promote" style="padding:.42rem 1.05rem" onclick="saveCron()"><i class="bi bi-check2 me-1"></i>저장</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 배치 실행 로그 팝업 (터미널 스타일) -->
+<div class="modal fade batch-log-modal" id="batchLogModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title" id="batchLogTitle">실행 로그</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+      </div>
+      <div class="modal-body" id="batchLogBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 배치 작동 방식 가이드 (개발자용 설명) -->
+<div class="modal fade batch-help-modal" id="batchHelpModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-diagram-3 me-2"></i>Scheduled Jobs · 작동 방식</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+      </div>
+      <div class="modal-body">
+        <p class="bh-lead">배치 잡은 <b>환경별로 완전 독립 운영</b>됩니다 — dev와 prod가 각자 cron·자동 실행을 따로 가집니다. 티켓으로 만들어 dev에서 검증하고, prod는 따로 자동 실행을 켜면 됩니다. 아래가 전체 흐름입니다.</p>
+
+        <div class="bh-flow">
+          <div class="bh-node n-ticket"><span class="bh-n">1</span><div class="bh-t">티켓 등록</div><div class="bh-s"><code>/api/cron/{job}</code> + manifest 작성</div></div>
+          <i class="bi bi-chevron-right bh-arrow"></i>
+          <div class="bh-node n-app"><span class="bh-n">2</span><div class="bh-t">능력 노출</div><div class="bh-s">앱이 <code>GET /api/cron/manifest</code>로 잡 광고</div></div>
+          <i class="bi bi-chevron-right bh-arrow"></i>
+          <div class="bh-node n-detect"><span class="bh-n">3</span><div class="bh-t">팩토리 감지</div><div class="bh-s"><b>[dev에서 감지]</b> → 목록 등록</div></div>
+          <i class="bi bi-chevron-right bh-arrow"></i>
+          <div class="bh-node n-dev"><span class="bh-n">4</span><div class="bh-t">DEV 검증</div><div class="bh-s">dry-run(미리보기) → 실제 1회</div></div>
+          <i class="bi bi-chevron-right bh-arrow"></i>
+          <div class="bh-node n-prod"><span class="bh-n">5</span><div class="bh-t">PROD 자동 ON</div><div class="bh-s">prod <b>[자동 실행 켜기]</b> → 첫 ON에 EventBridge 자동 생성</div></div>
+          <i class="bi bi-chevron-right bh-arrow"></i>
+          <div class="bh-node n-auto"><span class="bh-n">6</span><div class="bh-t">자동 실행</div><div class="bh-s">EventBridge → Lambda → 앱 → report</div></div>
+          <i class="bi bi-chevron-right bh-arrow"></i>
+          <div class="bh-node n-log"><span class="bh-n">7</span><div class="bh-t">실행 이력</div><div class="bh-s">ps_batch_runs → <b>[로그보기]</b></div></div>
+        </div>
+
+        <div class="bh-sec-h">⚠ 헷갈리기 쉬운 3가지 동작 (서로 다릅니다)</div>
+        <div class="bh-actions">
+          <div class="bh-act a-run"><div class="bh-act-h"><i class="bi bi-play-circle"></i>① 수동 실행</div><div class="bh-act-d"><b>지금 1회</b> 돌립니다. <b>dry-run</b>(미리보기·삭제 안 함) / <b>실제</b>. dev·prod 각각. 검증·디버깅용.</div></div>
+          <div class="bh-act a-auto"><div class="bh-act-h"><i class="bi bi-lightning-charge"></i>② 자동 실행 ON/OFF</div><div class="bh-act-d"><b>예약(cron) 자동 실행</b>을 켜고 끕니다. <b>환경별로 독립</b> — dev 자동, prod 자동이 따로. 상시 토글.</div></div>
+          <div class="bh-act a-promote"><div class="bh-act-h"><i class="bi bi-rocket-takeoff"></i>③ PROD 적용(승격)</div><div class="bh-act-d"><b>최초 1회</b>만. dev 검증된 잡을 prod에 등록(EventBridge 생성)하는 <b>승인 게이트</b>. 적용 후 prod는 ②번 ON/OFF로 제어.</div></div>
+        </div>
+        <div class="bh-note" style="margin-top:.7rem"><i class="bi bi-info-circle me-1"></i><b>승격(③)은 "한 번 등록", 자동 실행(②)은 "상시 켜고 끄기"</b> — 다른 개념입니다. dev·prod는 각자 자체 스케줄로 돌고(②는 환경별 독립), 승격(③)은 그걸 묶는 토글이 아니라 prod에 처음 올리는 1회성 관문입니다.</div>
+
+        <div class="bh-sec-h">단계별 설명</div>
+        <ol class="bh-steps">
+          <li><b>티켓 등록</b> — 개발자가 앱에 <code>POST /api/cron/{job}</code> 엔드포인트를 티켓으로 구현합니다(유계 처리·dry-run·Bearer 인증).</li>
+          <li><b>능력 노출</b> — 앱이 <code>GET /api/cron/manifest</code>에 자기 잡 목록을 노출합니다. <span class="bh-tag">destructive</span> 표시로 데이터 삭제 잡을 구분합니다.</li>
+          <li><b>팩토리 감지</b> — 이 화면의 <span class="bh-where">[DEV에서 감지]</span> 버튼을 누르면 manifest를 읽어 잡 목록에 등록합니다.</li>
+          <li><b>DEV 검증</b> — <span class="bh-where">DEV 환경</span>에서 <b>dry-run(미리보기)</b>로 대상·건수를 확인하고 <b>실제</b> 1회 실행합니다. 데이터 삭제 잡은 실제 검증을 통과해야 자동 실행을 켤 수 있습니다(검증됨 ✓).</li>
+          <li><b>PROD 자동 ON</b> — <b>PROD 환경</b>에서 <span class="bh-where">[자동 실행 켜기]</span>를 누르면 AWS EventBridge에 prod cron 스케줄(예: <code>0 4 * * *</code>, JST)이 자동 생성되어 자동 실행됩니다. DEV와 무관하게 독립적으로 켭니다. 이후엔 ON/OFF 토글로 제어.</li>
+          <li><b>자동 실행</b> — 자동 ON 후부터 EventBridge가 정해진 시각에 Lambda를 호출 → Lambda가 prod 앱 엔드포인트를 실행 → 결과를 팩토리로 report합니다. <b>(DEV 자동은 팩토리 스케줄러가 직접 실행)</b></li>
+          <li><b>실행 이력</b> — 실행마다 결과가 ps_batch_runs에 쌓이고, <span class="bh-where">[로그보기]</span> 팝업에서 타임라인으로 확인합니다.</li>
+        </ol>
+
+        <div class="bh-sec-h">핵심 개념</div>
+        <div class="bh-gloss">
+          <div><b>데이터 삭제 잡</b><span>실 데이터를 실제로 삭제하는 잡(코드상 <code>destructive</code>). 실제 검증 필수, 감사기록 남김.</span></div>
+          <div><b>dry-run</b><span>아무것도 삭제하지 않고 "삭제 예정" 대상·건수만 계산(적용 전 확인용).</span></div>
+          <div><b>서킷브레이커</b><span>후보가 비정상적으로 많으면 실행을 중단(대량 사고 방지).</span></div>
+          <div><b>스키마 드리프트 가드</b><span>분류 안 된 테이블이 있으면 중단 → 데이터 유실(orphan) 방지.</span></div>
+          <div><b>보관정책</b><span>예) 구독 해지 60일 후 케어데이터 삭제. env로 주입되는 읽기전용 값.</span></div>
+          <div><b>dev ↔ prod</b><span>dev=BETA DB(팩토리 스케줄러로 자동 실행 ON 가능), prod=실 DB·EventBridge 자동. 환경별로 자동 실행을 켜고 끕니다. RC는 prod DB 공유라 배치 제외.</span></div>
+        </div>
+
+        <div class="bh-sec-h">새 배치 잡을 추가하려면 (개발자)</div>
+        <ol class="bh-steps tight">
+          <li><code>/api/cron/{job}</code> 라우트 구현 — Bearer 인증·유계(batch_size/has_more)·dry-run·서킷브레이커.</li>
+          <li><code>GET /api/cron/manifest</code>에 잡 등록(<code>destructive</code> 표시) → 이 화면에서 <b>[감지]</b>.</li>
+          <li>데이터 삭제 잡이면 <code>*e2e*</code> 테스트 + 타임라인/감사기록(공용 코어 <code>purgeShared.ts</code>) 동반.</li>
+        </ol>
+        <div class="bh-note"><i class="bi bi-info-circle me-1"></i>자세한 규약은 가이드 <code>app/prompt_templates/batch_jobs_guide.md</code>에 있습니다. 현재 이 프로젝트는 <b>dev 수동 검증</b> 단계이며, 자동 실행은 PROD 적용 후 시작됩니다.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if project %}
+<script>
+const PS_PID = {{ project.id }};
+const API = `/api/project-settings/${PS_PID}`;
+let PS_ENV = 'dev';
+
+const ENV_HINTS = {
+    dev: '<span class="text-primary"><i class="bi bi-info-circle"></i> Stripe sandbox — 실결제 테스트 불가</span>',
+    rc: '<span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle-fill"></i> live 키 — 실제 결제가 발생합니다 (검증용, prod DB 공유)</span>',
+    prod: '<span class="text-danger"><i class="bi bi-exclamation-octagon-fill"></i> 운영 — 실제 결제가 발생합니다</span>',
+};
+// 환경(dev/rc/prod) 개념이 없는 탭 — 사다리를 비활성화하고 이유를 표시한다.
+// KB: factory_rag 스토어 하나를 모든 환경이 공유하고, 참조 컬렉션도 프로젝트 단위 값이다.
+// 마이그레이션: 출처는 항상 dev DB이고 대상은 화면 안에서 따로 고른다.
+const ENV_AGNOSTIC_TABS = {
+    'tab-kb': 'KB 스토어(factory_rag)는 모든 환경이 공유합니다 — 환경 무관',
+    'tab-migration': '출처는 항상 dev DB, 대상은 아래에서 선택합니다 — 환경 무관',
+};
+let PS_ENV_LOCK = '';    // 환경 무관 탭이면 사유 문구, 아니면 ''
+
+function toast(msg, ok = true) {
+    const c = document.getElementById('alert-container');
+    const el = document.createElement('div');
+    el.className = `alert alert-${ok ? 'success' : 'danger'} alert-dismissible fade show`;
+    el.innerHTML = `${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
+    c.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+}
+function toggleSecret(id, btn) {
+    const i = document.getElementById(id);
+    i.type = i.type === 'password' ? 'text' : 'password';
+    btn.querySelector('i').className = i.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
+}
+function copyText(txt, btn) {
+    if (!txt) return;
+    navigator.clipboard.writeText(txt).then(() => {
+        const i = btn.querySelector('i'); const old = i.className;
+        i.className = 'bi bi-check2'; setTimeout(() => i.className = old, 1200);
+    });
+}
+function badge(set, masked) {
+    return set
+        ? `<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">설정됨 ${masked}</span>`
+        : `<span class="badge bg-light text-muted border">미설정</span>`;
+}
+
+async function api(path, method = 'GET', body = null) {
+    const opt = { method, headers: { 'Content-Type': 'application/json' } };
+    if (body) opt.body = JSON.stringify(body);
+    const sep = path.includes('?') ? '&' : '?';
+    const res = await fetch(`${API}${path}${sep}env=${PS_ENV}`, opt);
+    if (!res.ok) {
+        let detail = 'HTTP ' + res.status;
+        try { const j = await res.json(); detail = j.detail || detail; } catch (e) {}
+        throw new Error(detail);
+    }
+    return res.status === 204 ? null : res.json();
+}
+
+// ----- Overview -----
+function stat(label, valueHtml, icon) {
+    return `<div class="col-sm-6 col-lg-3"><div class="ps-stat">
+        <div class="label"><i class="bi ${icon} me-1"></i>${label}</div>
+        <div class="value">${valueHtml}</div></div></div>`;
+}
+// ----- 환경 매트릭스 (cross-env: dev/rc/prod 한눈에) -----
+const MX_ENVS = ['dev', 'rc', 'prod'];
+async function apiEnv(path, env) {
+    const sep = path.includes('?') ? '&' : '?';
+    const res = await fetch(`${API}${path}${sep}env=${env}`, { headers: { 'Content-Type': 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.status === 204 ? null : res.json();
+}
+function mxCellConfig(set, text) {
+    return set
+        ? `<span class="mx-cell"><span class="mx-dot set"></span>${text || '설정됨'}</span>`
+        : `<span class="mx-cell muted"><span class="mx-dot unset"></span>미설정</span>`;
+}
+function mxCellBatch(st) {
+    if (st === 'na') return '<span class="mx-cell muted">—</span>';
+    const map = {
+        verified: ['#0d6efd', '검증됨'], unverified: ['#aeb6c0', '검증대기'],
+        active: ['#16a34a', '운영중'], paused: ['#ca8a04', '중지됨'],
+        detected: ['#aeb6c0', '미적용'], unset: ['#d0d5dd', '미배포'],
+    };
+    const [c, t] = map[st] || ['#d0d5dd', st];
+    return `<span class="mx-cell"><span class="mx-dot" style="background:${c}"></span>${t}</span>`;
+}
+async function loadMatrix() {
+    const el = document.getElementById('env-matrix');
+    el.innerHTML = '<div class="text-muted small">환경별 설정 집계 중...</div>';
+    try {
+        const per = {};
+        await Promise.all(MX_ENVS.map(async env => {
+            const [s, pay, oauth, mail] = await Promise.all([
+                apiEnv('', env).catch(() => ({})),
+                apiEnv('/payment', env).catch(() => null),
+                apiEnv('/oauth', env).catch(() => []),
+                apiEnv('/mail', env).catch(() => null),
+            ]);
+            per[env] = { s: s || {}, pay, oauth: oauth || [], mail };
+        }));
+        const [bdev, bprod] = await Promise.all([
+            apiEnv('/batch', 'dev').catch(() => []), apiEnv('/batch', 'prod').catch(() => []),
+        ]);
+        const presence = (fn) => MX_ENVS.map(env => fn(per[env]));
+        const cfgRows = [
+            { group: '결제', label: 'Stripe 키', tab: 'tab-payment', cells: presence(p => ({ set: !!(p.pay && p.pay.has_secret_key) })) },
+            { group: '인증', label: 'OAuth · Google', tab: 'tab-auth', cells: presence(p => ({ set: (p.oauth || []).some(c => c.provider === 'google') })) },
+            { group: '인증', label: 'OAuth · LINE', tab: 'tab-auth', cells: presence(p => ({ set: (p.oauth || []).some(c => c.provider === 'line') })) },
+            { group: '인증', label: 'OAuth · Kakao', tab: 'tab-auth', cells: presence(p => ({ set: (p.oauth || []).some(c => c.provider === 'kakao') })) },
+            { group: '메일', label: '트랜잭션(SMTP)', tab: 'tab-mail', cells: presence(p => ({ set: !!(p.mail && p.mail.smtp_host) })) },
+            { group: '메일', label: '캠페인(API 키)', tab: 'tab-mail', cells: presence(p => ({ set: !!(p.mail && p.mail.has_resend_api_key) })) },
+            { group: '설정', label: 'Webhook', tab: 'tab-settings', cells: presence(p => ({ set: !!(p.s && p.s.webhook_url) })) },
+            { group: '설정', label: 'Allowed Origins', tab: 'tab-settings', cells: presence(p => { const n = ((p.s || {}).allowed_origins || []).length; return { set: n > 0, text: n + '개' }; }) },
+        ];
+        const jobs = {};
+        bdev.forEach(j => { (jobs[j.job] = jobs[j.job] || {}).dev = j; });
+        bprod.forEach(j => { (jobs[j.job] = jobs[j.job] || {}).prod = j; });
+        const batchRows = Object.keys(jobs).sort().map(job => {
+            const d = jobs[job].dev, p = jobs[job].prod;
+            return {
+                job, care: (d || p || {}).destructive,
+                dev: d ? (d.dev_verified_at ? 'verified' : 'unverified') : 'unset',
+                prod: p ? (p.enabled ? 'active' : (p.prod_promoted_at ? 'paused' : 'detected')) : 'unset',
+            };
+        });
+        const envHead = MX_ENVS.map(e => `<th class="envcol env-${e}">${e.toUpperCase()}</th>`).join('');
+        let html = `<div class="mx-wrap"><table class="mx"><thead><tr><th>항목</th>${envHead}</tr></thead><tbody>`;
+        let lastGroup = '';
+        cfgRows.forEach(r => {
+            if (r.group !== lastGroup) { html += `<tr class="grp"><td colspan="4">${r.group}</td></tr>`; lastGroup = r.group; }
+            const sets = r.cells.map(c => c.set);
+            const drift = sets.some(Boolean) && sets.some(v => !v);
+            html += `<tr class="${drift ? 'drift' : ''}"><td class="item">${r.label}${drift ? '<span class="drift-tag"><i class="bi bi-exclamation-triangle-fill"></i>누락</span>' : ''}</td>`
+                + r.cells.map((c, i) => `<td class="envcell mx-click" title="${MX_ENVS[i].toUpperCase()} 환경 설정으로 이동" onclick="gotoConfig('${MX_ENVS[i]}','${r.tab}')">${mxCellConfig(c.set, c.text)}<i class="bi bi-arrow-right-short mx-go"></i></td>`).join('') + '</tr>';
+        });
+        if (batchRows.length) {
+            html += `<tr class="grp"><td colspan="4">배치 <span style="font-weight:400;text-transform:none;color:#98a2b3">· rc는 prod DB 공유로 제외</span></td></tr>`;
+            batchRows.forEach(r => {
+                html += `<tr><td class="item"><code>${bjEsc(r.job)}</code>${r.care ? ' <span class="mx-care">데이터 삭제</span>' : ''}</td>`
+                    + `<td class="envcell mx-click" title="Scheduled Jobs 탭으로 이동" onclick="gotoBatch()">${mxCellBatch(r.dev)}<i class="bi bi-arrow-right-short mx-go"></i></td>`
+                    + `<td class="envcell">${mxCellBatch('na')}</td>`
+                    + `<td class="envcell mx-click" title="Scheduled Jobs 탭으로 이동" onclick="gotoBatch()">${mxCellBatch(r.prod)}<i class="bi bi-arrow-right-short mx-go"></i></td></tr>`;
+            });
+        }
+        el.innerHTML = html + '</tbody></table></div>';
+    } catch (e) { el.innerHTML = `<div class="text-danger small">매트릭스 로드 실패: ${e.message}</div>`; }
+}
+// 매트릭스 셀 클릭 → 해당 환경 선택 + 해당 탭으로 이동(그 환경 값을 직접 입력). 복사 아님.
+function gotoConfig(env, tabId) {
+    const radio = document.getElementById('env-' + env);
+    if (radio) radio.checked = true;
+    if (PS_ENV !== env) { PS_ENV = env; applyEnvStyle(); }
+    new bootstrap.Tab(document.getElementById(tabId)).show();
+}
+function gotoBatch() {
+    new bootstrap.Tab(document.getElementById('tab-batch')).show();
+}
+async function loadOverview() {
+    document.getElementById('ov-env-label').textContent = PS_ENV;
+    loadMatrix();
+    const el = document.getElementById('overview-stats');
+    try {
+        const [s, pay, oauth, products, mail] = await Promise.all([api(''), api('/payment'), api('/oauth'), api('/products'), api('/mail')]);
+        const authList = oauth.map(c => c.provider);
+        el.innerHTML =
+            stat('환경', `<span class="text-uppercase">${s.environment}</span>`, 'bi-hdd-network') +
+            stat('상태', `<span class="badge bg-${s.status==='active'?'success':'secondary'}">${s.status}</span>`, 'bi-toggle-on') +
+            stat('Stripe 키', (pay && pay.has_secret_key) ? `<span class="text-success">설정됨</span>` : `<span class="text-muted">미설정</span>`, 'bi-credit-card') +
+            stat('상품', `${products.length}개`, 'bi-box-seam') +
+            stat('메일 · 트랜잭션', (mail && mail.smtp_host) ? `<span class="text-success">설정됨</span>` : `<span class="text-muted">미설정</span>`, 'bi-envelope') +
+            stat('메일 · 캠페인', (mail && mail.has_resend_api_key) ? `<span class="text-success">설정됨</span>` : `<span class="text-muted">미설정</span>`, 'bi-megaphone') +
+            stat('활성 인증', authList.length ? authList.join(', ') : '<span class="text-muted">없음</span>', 'bi-key') +
+            stat('OAuth client', oauth.length ? oauth.map(c => `<span class="badge bg-secondary me-1">${c.provider}</span>`).join('') : '<span class="text-muted">없음</span>', 'bi-person-badge') +
+            stat('Allowed Origins', `${(s.allowed_origins||[]).length}개`, 'bi-globe') +
+            stat('Webhook', s.webhook_url ? `<span class="text-success">설정됨</span>` : '<span class="text-muted">미설정</span>', 'bi-broadcast');
+    } catch (e) { el.innerHTML = `<div class="col-12 text-danger">로드 실패: ${e.message}</div>`; }
+}
+
+// ----- 결제 -----
+async function loadPayment() {
+    // 환경 전환/재진입 시 이전 환경의 테스트 결과·입력을 비운다 (env별 분리)
+    const tr = document.getElementById('pay-test-result');
+    if (tr) tr.innerHTML = '';
+    const rpi = document.getElementById('refund-pi');
+    if (rpi) rpi.value = '';
+    try {
+        const a = await api('/payment');
+        document.getElementById('pay-pk').value = a && a.publishable_key ? a.publishable_key : '';
+        document.getElementById('pay-sk-badge').innerHTML = badge(a && a.has_secret_key, a ? a.secret_key_masked : '');
+        document.getElementById('pay-whsec-badge').innerHTML = badge(a && a.has_webhook_secret, a ? a.webhook_secret_masked : '');
+    } catch (e) { toast('결제 정보 로드 실패: ' + e.message, false); }
+}
+document.getElementById('payment-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+        await api('/payment', 'PUT', {
+            provider: 'stripe',
+            publishable_key: document.getElementById('pay-pk').value,
+            secret_key: document.getElementById('pay-sk').value || null,
+            webhook_secret: document.getElementById('pay-whsec').value || null,
+        });
+        document.getElementById('pay-sk').value = '';
+        document.getElementById('pay-whsec').value = '';
+        toast('결제 키 저장됨'); loadPayment();
+    } catch (e) { toast('저장 실패: ' + e.message, false); }
+});
+
+async function loadProducts() {
+    const el = document.getElementById('product-list');
+    try {
+        const list = await api('/products');
+        if (!list.length) { el.innerHTML = '<div class="text-muted small">연결된 상품 없음 — 위에서 Stripe 상품을 골라 연결하세요</div>'; return; }
+        el.innerHTML = '<table class="table table-sm align-middle mb-0"><thead class="table-light"><tr><th>이름</th><th>플랜 key</th><th>레벨</th><th>금액</th><th>주기</th><th>Price ID</th><th class="text-end">동작</th></tr></thead><tbody>' +
+            list.map(p => `<tr data-pid="${p.id}">
+                <td class="fw-medium">${p.name}</td>
+                <td><input class="form-control form-control-sm py-0 plan-key-in" style="max-width:120px" value="${p.plan_key || ''}" placeholder="basic"></td>
+                <td><input type="number" class="form-control form-control-sm py-0 plan-level-in" style="max-width:70px" value="${p.level != null ? p.level : 1}" min="0"></td>
+                <td>${p.amount != null ? p.amount.toLocaleString() + ' ' + p.currency : '<span class="text-muted">-</span>'}</td>
+                <td><span class="badge bg-light text-dark border">${p.billing_interval}</span></td>
+                <td>${p.stripe_price_id ? `<code class="small">${p.stripe_price_id}</code> <button class="btn btn-link btn-sm p-0 ms-1" onclick="copyText('${p.stripe_price_id}', this)"><i class="bi bi-clipboard"></i></button>` : '<span class="text-muted">-</span>'}</td>
+                <td class="text-end text-nowrap">
+                    <button class="btn btn-outline-primary btn-sm me-1" onclick="savePlan(${p.id}, this)"><i class="bi bi-save me-1"></i>저장</button>
+                    <button class="btn btn-outline-danger btn-sm" onclick="delProduct(${p.id})"><i class="bi bi-x-lg"></i></button>
+                </td>
+            </tr>`).join('') + '</tbody></table>'
+            + '<div class="form-text mt-1">플랜 key/레벨을 바꾸면 <b>저장</b>을 누르세요. 같은 등급의 월/연 가격엔 같은 레벨을 부여합니다.</div>';
+    } catch (e) { el.innerHTML = `<span class="text-danger">로드 실패: ${e.message}</span>`; }
+}
+async function savePlan(id, btn) {
+    const row = btn.closest('tr');
+    const plan_key = row.querySelector('.plan-key-in').value.trim();
+    const level = row.querySelector('.plan-level-in').value;
+    try { await api('/products/' + id + '/plan', 'PUT', { plan_key, level }); toast('플랜 저장됨'); loadProducts(); }
+    catch (e) { toast('저장 실패: ' + e.message, false); }
+}
+async function loadStripeProducts() {
+    const sel = document.getElementById('stripe-product-select');
+    sel.innerHTML = '<option value="">불러오는 중...</option>';
+    try {
+        const products = await api('/stripe/products');
+        const opts = [];
+        products.forEach(p => (p.prices || []).forEach(pr => {
+            const amt = pr.amount != null ? pr.amount.toLocaleString() + ' ' + pr.currency : '가격미정';
+            const intv = (pr.interval && pr.interval !== 'one_time') ? '/' + pr.interval : '';
+            opts.push(`<option value="${pr.id}">${p.name} — ${amt}${intv}</option>`);
+        }));
+        sel.innerHTML = opts.length
+            ? '<option value="">상품 선택...</option>' + opts.join('')
+            : '<option value="">Stripe에 활성 상품/가격이 없습니다</option>';
+    } catch (e) {
+        sel.innerHTML = `<option value="">불러오기 실패: ${e.message}</option>`;
+    }
+}
+async function importProduct() {
+    const price_id = document.getElementById('stripe-product-select').value;
+    if (!price_id) { toast('연결할 상품을 선택하세요', false); return; }
+    const plan_key = document.getElementById('import-plan-key').value.trim();
+    const level = document.getElementById('import-plan-level').value;
+    try {
+        await api('/products/import', 'POST', { price_id, plan_key, level });
+        toast('연결됨'); document.getElementById('import-plan-key').value = '';
+        loadProducts();
+    } catch (e) { toast('연결 실패: ' + e.message, false); }
+}
+async function delProduct(id) {
+    if (!confirm('이 상품 연결을 해제할까요?\n우리 DB 참조만 제거되고 Stripe 상품은 그대로 유지됩니다.')) return;
+    try { await api('/products/' + id, 'DELETE'); toast('연결 해제됨'); loadProducts(); }
+    catch (e) { toast('해제 실패: ' + e.message, false); }
+}
+
+// ----- 결제 연동 테스트 -----
+function showTestResult(html, ok = true) {
+    document.getElementById('pay-test-result').innerHTML =
+        `<div class="alert alert-${ok ? 'success' : 'danger'} py-2 mb-0">${html}</div>`;
+}
+async function testPayKey() {
+    try { const r = await api('/payment/test-key', 'POST'); showTestResult(`✅ 키 유효 — <strong>${r.livemode ? 'LIVE' : 'TEST'}</strong> 모드`); }
+    catch (e) { showTestResult('❌ ' + e.message, false); }
+}
+async function testCheckout(mode) {
+    const label = mode === 'subscription' ? '구독 결제' : '단건 결제';
+    try { const r = await api('/payment/test-checkout?mode=' + mode, 'POST'); showTestResult(`✅ ${label} 세션 생성 — <a href="${r.url}" target="_blank">열기</a> <code class="small">${r.id}</code>`); }
+    catch (e) { showTestResult('❌ ' + e.message, false); }
+}
+async function testRefund() {
+    const pi = document.getElementById('refund-pi').value.trim();
+    try { const r = await api('/payment/test-refund', 'POST', { payment_intent: pi }); showTestResult(`✅ 환불 — <code>${r.id}</code> status=${r.status} amount=${r.amount}`); }
+    catch (e) { showTestResult('❌ ' + e.message, false); }
+}
+
+// ----- 인증 (provider별 고정 섹션) -----
+const OAUTH_PROVIDERS = [
+    { key: 'google', name: 'Google', idLabel: 'Client ID', secretLabel: 'Client Secret', icon: 'bi-google' },
+    { key: 'line', name: 'LINE', idLabel: 'Channel ID', secretLabel: 'Channel Secret', icon: 'bi-chat-dots-fill' },
+    { key: 'kakao', name: 'Kakao', idLabel: 'REST API 키', secretLabel: 'Client Secret', icon: 'bi-chat-fill' },
+];
+async function loadOauth() {
+    const el = document.getElementById('oauth-sections');
+    try {
+        const [list, s] = await Promise.all([api('/oauth'), api('')]);
+        const by = {}; list.forEach(c => by[c.provider] = c);
+        const origin = (s.allowed_origins && s.allowed_origins[0]) ? s.allowed_origins[0].replace(/\/+$/, '') : null;
+        el.innerHTML = OAUTH_PROVIDERS.map(p => {
+            const c = by[p.key];
+            const cfg = !!c;
+            const redirect = origin ? `${origin}/api/auth/callback/${p.key}` : null;
+            const redirectHtml = redirect
+                ? `<div class="mt-3 small"><span class="text-muted">승인된 리디렉션 URI (${p.name} 콘솔에 등록):</span><br>
+                    <code>${redirect}</code> <button class="btn btn-link btn-sm p-0 ms-1" onclick="copyText('${redirect}', this)"><i class="bi bi-clipboard"></i></button></div>`
+                : `<div class="mt-3 small text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Settings 탭에서 <strong>Allowed Origins</strong>를 먼저 등록하면 여기에 redirect URI가 표시됩니다.</div>`;
+            return `<div class="card ps-card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi ${p.icon} me-1"></i>${p.name}</span>
+                    ${cfg
+                        ? `<span><span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">configured</span> <span class="text-muted small ms-1">updated ${c.updated_time || ''}</span></span>`
+                        : `<span class="badge bg-light text-muted border">미설정</span>`}
+                </div>
+                <div class="card-body">
+                    ${cfg ? `<div class="row small mb-3">
+                        <div class="col-md-6"><div class="text-muted">${p.idLabel}</div><code>${c.client_id}</code></div>
+                        <div class="col-md-6"><div class="text-muted">${p.secretLabel}</div><code>${c.client_secret_masked || ''}</code></div>
+                    </div>` : ''}
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-5"><label class="form-label small">${p.idLabel}</label><input class="form-control form-control-sm" id="oauth-${p.key}-id" placeholder="${cfg ? '새 값 입력 (회전, 비우면 유지)' : ''}"></div>
+                        <div class="col-md-5"><label class="form-label small">${p.secretLabel}</label><input type="password" class="form-control form-control-sm" id="oauth-${p.key}-secret" autocomplete="off" placeholder="${cfg ? '새 값 입력 (회전, 비우면 유지)' : ''}"></div>
+                        <div class="col-md-2"><button class="btn btn-primary btn-sm w-100" onclick="saveOauth('${p.key}')"><i class="bi bi-save me-1"></i>${cfg ? '회전' : '저장'}</button></div>
+                    </div>
+                    ${redirectHtml}
+                    ${cfg ? `<div class="mt-3 d-flex gap-2">
+                        <button class="btn btn-outline-secondary btn-sm" onclick="testSignin('${p.key}')"><i class="bi bi-box-arrow-in-right me-1"></i>sign-in 테스트</button>
+                        <button class="btn btn-outline-danger btn-sm" onclick="delOauth('${p.key}')"><i class="bi bi-trash me-1"></i>삭제 (revoke)</button>
+                    </div>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+    } catch (e) { el.innerHTML = `<span class="text-danger">로드 실패: ${e.message}</span>`; }
+}
+async function saveOauth(provider) {
+    const cid = document.getElementById(`oauth-${provider}-id`).value.trim();
+    const sec = document.getElementById(`oauth-${provider}-secret`).value;
+    try {
+        await api('/oauth', 'PUT', { provider, client_id: cid || null, client_secret: sec || null });
+        toast('저장됨'); loadOauth();
+    } catch (e) { toast('저장 실패: ' + e.message, false); }
+}
+async function delOauth(provider) {
+    if (!confirm(`${provider} 자격증명을 삭제(revoke)할까요?`)) return;
+    try { await api('/oauth/' + provider, 'DELETE'); toast('삭제됨'); loadOauth(); }
+    catch (e) { toast('삭제 실패: ' + e.message, false); }
+}
+async function testSignin(provider) {
+    try {
+        const r = await api('/auth/' + provider + '/authorize-url');
+        window.open(r.url, '_blank');
+        toast('authorize URL을 새 탭에서 열었습니다. consent 화면이 뜨면 client_id 유효');
+    } catch (e) { toast('sign-in 테스트 실패: ' + e.message, false); }
+}
+
+// ----- 메일 (SMTP / Resend) -----
+async function loadMail() {
+    const tr = document.getElementById('mail-test-result');
+    if (tr) tr.innerHTML = '';
+    try {
+        const m = await api('/mail');
+        document.getElementById('mail-host').value = m && m.smtp_host ? m.smtp_host : '';
+        document.getElementById('mail-port').value = m && m.smtp_port != null ? m.smtp_port : '';
+        document.getElementById('mail-user').value = m && m.smtp_user ? m.smtp_user : '';
+        document.getElementById('mail-from').value = m && m.smtp_from ? m.smtp_from : '';
+        document.getElementById('mail-pass-badge').innerHTML = badge(m && m.has_smtp_pass, m ? m.smtp_pass_masked : '');
+        document.getElementById('mail-campaign-key').value = '';
+        document.getElementById('mail-campaign-badge').innerHTML = badge(m && m.has_resend_api_key, m ? m.resend_api_key_masked : '');
+        document.getElementById('mail-campaign-from').value = m && m.campaign_from ? m.campaign_from : '';
+        // 푸터 두 값은 비밀이 아니므로 평문으로 되채운다 — 안 채우면 칸이 늘 비어 보여서
+        // 저장을 누르는 순간 이미 저장된 값이 클리어된다(아래 저장부가 항상 전송하므로).
+        document.getElementById('mail-campaign-sender-address').value = m && m.campaign_sender_address ? m.campaign_sender_address : '';
+        document.getElementById('mail-campaign-inquiry-contact').value = m && m.campaign_inquiry_contact ? m.campaign_inquiry_contact : '';
+    } catch (e) { toast('메일 정보 로드 실패: ' + e.message, false); }
+}
+document.getElementById('mail-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const port = document.getElementById('mail-port').value;
+    // 한 탭에 저장 버튼이 둘(SMTP·캠페인)이라, 캠페인만 쓰는 프로젝트에서 위쪽 SMTP 저장을
+    // 무심코 누르면 빈 칸이 ''로 전송돼 host/user/from이 지워진다(일반 필드는 빈 문자열 =
+    // 명시적 클리어). 되돌릴 수 없으므로 한 번 묻는다.
+    if (!document.getElementById('mail-host').value.trim() &&
+        !confirm('SMTP Host가 비어 있습니다. 저장하면 트랜잭션 메일 설정(Host/Username/From)이 지워집니다.\n캠페인 API 키만 저장하려면 아래 ② 카드의 저장을 사용하세요.\n\n그래도 저장할까요?')) return;
+    try {
+        await api('/mail', 'PUT', {
+            provider: 'smtp',
+            smtp_host: document.getElementById('mail-host').value,
+            smtp_port: port === '' ? null : parseInt(port, 10),
+            smtp_user: document.getElementById('mail-user').value,
+            smtp_from: document.getElementById('mail-from').value,
+            smtp_pass: document.getElementById('mail-pass').value || null,
+        });
+        document.getElementById('mail-pass').value = '';
+        toast('메일 설정 저장됨'); loadMail();
+    } catch (e) { toast('저장 실패: ' + e.message, false); }
+});
+// 캠페인 키는 SMTP와 별도 폼이다 — SMTP를 안 쓰는 프로젝트(어드민)도 키만 저장할 수 있어야 한다.
+document.getElementById('mail-campaign-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const key = document.getElementById('mail-campaign-key').value.trim();
+    const from = document.getElementById('mail-campaign-from').value.trim();
+    const senderAddress = document.getElementById('mail-campaign-sender-address').value.trim();
+    const inquiryContact = document.getElementById('mail-campaign-inquiry-contact').value.trim();
+    // 키는 이미 저장돼 있을 수 있으므로 발신 주소만 바꾸는 저장도 허용한다.
+    // 전부 비었으면 아무 일도 하지 않는다. 안 그러면 빈 row 를 만들고 감사 로그를 남긴 뒤
+    // 「저장됨」이라고 말한다 — 한 일이 없는데 했다고 하는 쪽이 조용히 실패하는 것보다 나쁘다.
+    // ⚠️ 이 검사에 푸터 두 칸도 반드시 넣어야 한다 — 빼면 발신 주소를 ① SMTP From 폴백으로
+    //    쓰는 프로젝트(캠페인 From 칸이 빈 채로 정상)가 **푸터만 저장할 길이 없어진다**.
+    if (!key && !from && !senderAddress && !inquiryContact) {
+        toast('API 키 · 발신 주소 · 푸터 중 하나는 입력하세요', false); return;
+    }
+    // 푸터 두 값은 빈 문자열도 그대로 보낸다 = 명시적 클리어(「미설정」으로 되돌리기).
+    const body = {
+        provider: 'smtp',
+        campaign_from: from,
+        campaign_sender_address: senderAddress,
+        campaign_inquiry_contact: inquiryContact,
+    };
+    if (key) body.resend_api_key = key;
+    try {
+        await api('/mail', 'PUT', body);
+        toast('캠페인 설정 저장됨'); loadMail();
+    } catch (e) { toast('저장 실패: ' + e.message, false); }
+});
+async function testMailSend() {
+    const to = document.getElementById('mail-test-to').value.trim();
+    const el = document.getElementById('mail-test-result');
+    el.innerHTML = '<span class="text-muted small">발송 중...</span>';
+    try {
+        const r = await api('/mail/test-send', 'POST', { to });
+        el.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ 발송됨 — <code>${r.from}</code> → <code>${r.to}</code></div>`;
+    } catch (e) {
+        el.innerHTML = `<div class="alert alert-danger py-2 mb-0">❌ ${e.message}</div>`;
+    }
+}
+
+// ----- 스토리지 (S3) -----
+function storageStatusBadge(s) {
+    const map = {
+        active: '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">활성</span>',
+        provisioning: '<span class="badge bg-warning-subtle text-warning-emphasis border">생성 중</span>',
+        error: '<span class="badge bg-danger-subtle text-danger-emphasis border">오류</span>',
+    };
+    return map[s] || '<span class="badge bg-light text-muted border">미생성</span>';
+}
+async function loadStorage() {
+    const isRc = PS_ENV === 'rc';
+    document.getElementById('storage-rc-note').classList.toggle('d-none', !isRc);
+    document.getElementById('storage-provision-btn').disabled = isRc;
+    document.getElementById('storage-result').innerHTML = '';
+    try {
+        const s = await api('/storage');
+        document.getElementById('storage-bucket').value = s && s.bucket ? s.bucket : '';
+        document.getElementById('storage-region').value = s && s.region ? s.region : '';
+        document.getElementById('storage-key').value = s && s.access_key_masked ? s.access_key_masked : '';
+        document.getElementById('storage-prefix').value = s && s.prefix ? s.prefix : '';
+        document.getElementById('storage-status-badge').innerHTML = storageStatusBadge(s ? s.status : 'none');
+        if (s && s.status === 'error' && s.last_error) {
+            document.getElementById('storage-result').innerHTML =
+                `<div class="alert alert-danger py-2 mb-0 small">마지막 오류: ${s.last_error}</div>`;
+        }
+    } catch (e) { toast('스토리지 정보 로드 실패: ' + e.message, false); }
+}
+async function provisionStorage() {
+    const btn = document.getElementById('storage-provision-btn');
+    const el = document.getElementById('storage-result');
+    btn.disabled = true;
+    el.innerHTML = '<span class="text-muted small">버킷·IAM 키 생성 중... (수 초 소요)</span>';
+    try {
+        const s = await api('/storage/provision', 'POST');
+        el.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ 생성/연결됨 — <code>${s.bucket}</code></div>`;
+        loadStorage();
+    } catch (e) {
+        el.innerHTML = `<div class="alert alert-danger py-2 mb-0">❌ ${e.message}</div>`;
+    } finally { btn.disabled = (PS_ENV === 'rc'); }
+}
+async function saveStoragePrefix() {
+    try {
+        await api('/storage', 'PUT', { prefix: document.getElementById('storage-prefix').value });
+        toast('Prefix 저장됨'); loadStorage();
+    } catch (e) { toast('저장 실패: ' + e.message, false); }
+}
+
+// ----- Settings -----
+async function loadSettings() {
+    try {
+        const s = await api('');
+        document.getElementById('set-origins').value = (s.allowed_origins || []).join('\n');
+        document.getElementById('set-webhook').value = s.webhook_url || '';
+        document.getElementById('set-status').value = s.status || 'active';
+    } catch (e) { toast('설정 로드 실패: ' + e.message, false); }
+}
+document.getElementById('settings-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const origins = document.getElementById('set-origins').value.split('\n').map(s => s.trim()).filter(Boolean);
+    try {
+        await api('', 'PUT', {
+            allowed_origins: origins,
+            webhook_url: document.getElementById('set-webhook').value || null,
+            status: document.getElementById('set-status').value,
+        });
+        toast('설정 저장됨');
+    } catch (e) { toast('저장 실패: ' + e.message, false); }
+});
+
+// ----- Logs -----
+async function loadLogs() {
+    const el = document.getElementById('logs-content');
+    try {
+        const logs = await api('/audit-logs?limit=50');
+        if (!logs.length) { el.innerHTML = '<div class="text-muted small">감사 로그 없음</div>'; return; }
+        el.innerHTML = '<div class="list-group">' + logs.map(l =>
+            `<div class="list-group-item d-flex justify-content-between align-items-center py-2">
+                <span><code>${l.event_type}</code> ${l.environment ? '<span class="badge bg-light text-dark border ms-1">'+l.environment+'</span>' : ''} ${l.payload ? '<span class="text-muted small ms-1">' + JSON.stringify(l.payload) + '</span>' : ''}</span>
+                <span class="text-muted small">${l.created_time || ''}</span>
+            </div>`).join('') + '</div>';
+    } catch (e) { el.innerHTML = `<span class="text-danger">로드 실패: ${e.message}</span>`; }
+}
+
+// ===== 배치 (Scheduled Jobs) — 정제 재설계. dev·prod 함께 조회, Jenkins/Airflow 패턴 =====
+async function batchApi(path, env, method = 'GET', body = null) {
+    const opt = { method, headers: { 'Content-Type': 'application/json' } };
+    if (body) opt.body = JSON.stringify(body);
+    const sep = path.includes('?') ? '&' : '?';
+    const res = await fetch(`${API}${path}${sep}env=${env}`, opt);
+    let j = null; try { j = await res.json(); } catch (e) {}
+    if (!res.ok) throw new Error((j && j.detail) || ('HTTP ' + res.status));
+    return j;
+}
+let BATCH_CACHE = {};
+let cronModalJob = null, cronModalEnv = 'dev';
+
+function bjEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function bjStatusClass(s) { return ({ success: 's-success', fail: 's-fail', aborted: 's-aborted', running: 's-running' })[s] || 's-none'; }
+function bjFmtTime(t) { return t ? String(t).replace('T', ' ').slice(0, 16) : '—'; }
+function bjStatusInfo(s) { return ({ success: ['#16a34a', '성공'], fail: ['#dc2626', '실패'], aborted: ['#9ca3af', '중단'], running: ['#65a30d', '실행중'] })[s] || ['#d0d5dd', s]; }
+
+const BJ_WK = ['일', '월', '화', '수', '목', '금', '토'];
+function bjCronHuman(expr, tz) {
+    if (!expr) return null;
+    const p = expr.trim().split(/\s+/); if (p.length < 5) return expr;
+    const [mi, hr, dom, mon, dow] = p;
+    const tzs = tz === 'Asia/Seoul' ? ' KST' : (tz === 'Asia/Tokyo' ? ' JST' : '');
+    const hm = (h, m) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    if (/^\*\/\d+$/.test(mi) && hr === '*' && dom === '*' && dow === '*') return `${mi.slice(2)}분마다`;
+    if (/^\d+$/.test(mi) && /^\d+$/.test(hr)) {
+        if (dom === '*' && dow === '*') return `매일 ${hm(hr, mi)}${tzs}`;
+        if (dom === '*' && /^\d+$/.test(dow)) return `매주 ${BJ_WK[+dow % 7]}요일 ${hm(hr, mi)}${tzs}`;
+        if (/^\d+$/.test(dom) && dow === '*') return `매월 ${dom}일 ${hm(hr, mi)}${tzs}`;
+    }
+    return expr;
+}
+// cron 필드 매칭 (*, */N, a, a-b, a,b 지원). JST=KST=UTC+9이고 운영자도 한국이라 로컬시간으로 계산.
+function bjCronField(field, val, min, max) {
+    if (field === '*' || field === '?') return true;
+    return field.split(',').some(part => {
+        let step = 1, range = part;
+        if (part.includes('/')) { const sp = part.split('/'); range = sp[0]; step = parseInt(sp[1], 10) || 1; }
+        let lo = min, hi = max;
+        if (range !== '*') {
+            if (range.includes('-')) { const ab = range.split('-'); lo = parseInt(ab[0], 10); hi = parseInt(ab[1], 10); }
+            else { lo = hi = parseInt(range, 10); }
+        }
+        return val >= lo && val <= hi && ((val - lo) % step) === 0;
+    });
+}
+function bjNextRun(expr) {
+    if (!expr) return null;
+    const p = expr.trim().split(/\s+/); if (p.length !== 5) return null;
+    const [mi, hr, dom, mon, dow] = p;
+    let d = new Date(); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() + 1);
+    for (let i = 0; i < 44640; i++) { // 최대 ~31일 탐색
+        const domM = bjCronField(dom, d.getDate(), 1, 31), dowM = bjCronField(dow, d.getDay(), 0, 6);
+        const dayOk = (dom !== '*' && dow !== '*') ? (domM || dowM) : (domM && dowM); // cron OR 규칙
+        if (bjCronField(mi, d.getMinutes(), 0, 59) && bjCronField(hr, d.getHours(), 0, 23)
+            && bjCronField(mon, d.getMonth() + 1, 1, 12) && dayOk) return d;
+        d = new Date(d.getTime() + 60000);
+    }
+    return null;
+}
+function bjRelFuture(d) {
+    if (!d) return '';
+    const s = (d.getTime() - Date.now()) / 1000;
+    const rel = s < 3600 ? Math.max(1, Math.round(s / 60)) + '분 후'
+        : s < 86400 ? Math.round(s / 3600) + '시간 후' : Math.round(s / 86400) + '일 후';
+    const z = n => String(n).padStart(2, '0');
+    return `${rel} · ${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+function bjRelTime(iso) {
+    if (!iso) return '';
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 3600) return Math.max(1, Math.floor(s / 60)) + '분 전';
+    if (s < 86400) return Math.floor(s / 3600) + '시간 전';
+    return Math.floor(s / 86400) + '일 전';
+}
+// weather: 최근 실행 성공률 → 아이콘/색/등급 (Jenkins weather)
+function bjWeather(runs) {
+    const term = runs.filter(r => ['success', 'fail', 'aborted'].includes(r.status));
+    if (!term.length) return { color: '#94a3b8', icon: 'bi-dash-circle', label: '이력 없음' };
+    const rate = term.filter(r => r.status === 'success').length / term.length;
+    if (rate >= 0.8) return { color: '#16a34a', icon: 'bi-sun-fill', label: '안정' };
+    if (rate >= 0.6) return { color: '#22c55e', icon: 'bi-cloud-sun-fill', label: '양호' };
+    if (rate >= 0.4) return { color: '#ca8a04', icon: 'bi-cloud-fill', label: '보통' };
+    if (rate >= 0.2) return { color: '#ea580c', icon: 'bi-cloud-drizzle-fill', label: '주의' };
+    return { color: '#dc2626', icon: 'bi-cloud-lightning-rain-fill', label: '불안정' };
+}
+function bjHealth(h) {
+    if (h === 'ok') return '<span class="bj-hdot" style="background:#16a34a"></span>응답 정상';
+    if (h === 'unreachable') return '<span class="bj-hdot" style="background:#dc2626"></span>응답 없음';
+    return '<span class="bj-hdot" style="background:#aeb6c0"></span>미확인';
+}
+function bjSummary(r) {
+    const x = r.result || {};
+    const n = (x.deleted != null ? x.deleted : (x.processed != null ? x.processed : (x.ok != null ? '완료' : null)));
+    const parts = [];
+    if (x.candidates != null) parts.push('대상' + x.candidates);
+    if (n != null) parts.push((r.dry_run ? 'dry ' : '') + '처리' + n);
+    if (x.aborted) parts.push('중단');
+    return parts.join(' · ') || (r.error || '—');
+}
+// square-grid 이력 (Airflow): 최신=오른쪽, 칸 클릭 = 캐시에서 해당 run 로그
+function bjSpark(runs, name, env) {
+    if (!runs.length) return '<span class="bj-spark-empty">— 실행 이력 없음</span>';
+    const sorted = [...runs].sort((a, b) => String(a.started_at || '').localeCompare(String(b.started_at || '')));
+    return '<span class="bj-spark">' + sorted.slice(-14).map(r => {
+        const tip = `${bjFmtTime(r.started_at)} · ${r.environment} · ${r.dry_run ? 'dry-run' : '실제'} · ${r.trigger} · ${r.status}${r.duration_ms != null ? ' · ' + r.duration_ms + 'ms' : ''}`;
+        return `<span class="bj-sq ${bjStatusClass(r.status)} ${r.dry_run ? 'dry' : ''}" title="${bjEsc(tip)}" onclick="bjShowRun('${bjEsc(name)}','${env}',${r.id})"></span>`;
+    }).join('') + '</span>';
+}
+// dev/prod 한 레인 (검증/적용 상태를 레인 안으로 통합)
+// 자동 실행 상태 — 목록 셀 (단일 환경)
+function bjAutoCell(j) {
+    if (j.enabled) return '<span class="bjl-st ok"><i class="bi bi-lightning-charge-fill"></i>자동 ON</span>';
+    return '<span class="bjl-st muted"><i class="bi bi-lightning-charge"></i>자동 OFF</span>';
+}
+// 자동 실행 컨트롤 — 상세 (현재 환경 PS_ENV 하나만. dev=팩토리 스케줄러 / prod=EventBridge)
+function bjAutoArea(name, j) {
+    const cron = bjEsc(bjCronHuman(j.schedule_expr || j.suggested_cron, j.timezone) || '');
+    const next = j.schedule_expr ? bjEsc(bjRelFuture(bjNextRun(j.schedule_expr)) || '') : '';
+    const nextTxt = next ? ` · 다음 ${next}` : '';
+    if (j.enabled) {
+        return `<span class="bj-autorun on" title="${cron}마다 자동 실행 중"><i class="bi bi-lightning-charge-fill"></i>자동 ON · ${cron}${nextTxt}</span>`
+            + `<button class="bj-run" title="자동 실행 끄기" onclick="toggleAuto('${bjEsc(name)}',false)">끄기</button>`;
+    }
+    if (PS_ENV === 'dev') {
+        if (!j.dev_verified_at) return '<span class="bj-state" title="[실제] 1회 실행해 검증한 뒤 자동 실행을 켤 수 있습니다"><i class="bi bi-lock" style="color:#aeb6c0"></i>자동 잠금 · 실제 1회 검증 필요</span>';
+        return `<button class="bj-run" title="DEV에서 cron대로 자동 실행. 데이터 삭제 잡은 일정마다 실 데이터가 자동 삭제됩니다." onclick="toggleAuto('${bjEsc(name)}',true)"><i class="bi bi-lightning-charge me-1"></i>자동 실행 켜기</button>`;
+    }
+    // prod OFF
+    return `<button class="bj-run" title="PROD 자동 실행을 켭니다. 최초 ON 시 AWS EventBridge 스케줄이 자동 생성됩니다." onclick="toggleAuto('${bjEsc(name)}',true)"><i class="bi bi-lightning-charge me-1"></i>자동 실행 켜기</button>`
+        + (j.prod_promoted_at ? `<button class="bj-run" title="PROD 스케줄 제거(EventBridge 삭제)" onclick="unpromoteBatch('${bjEsc(name)}')">스케줄 제거</button>` : '');
+}
+function bjCard(name, m) {
+    const j = m.j, runs = m.runs || [];
+    const care = j.destructive;
+    const dotS = runs.length ? runs[0].status : (j.last_run_at ? 'success' : 'none');
+    const lastRun = runs.length ? bjRelTime(runs[0].started_at) : '';
+    const w = bjWeather(runs);
+    const cron = bjEsc(bjCronHuman(j.schedule_expr || j.suggested_cron, j.timezone) || '');
+    const next = j.schedule_expr ? bjEsc(bjRelFuture(bjNextRun(j.schedule_expr)) || '') : '';
+    const envU = PS_ENV.toUpperCase();
+    return `
+    <div class="bj-card ${care ? 'is-care' : ''}">
+      <div class="bj-main">
+        <div class="bj-row1">
+          <span class="bj-dot ${bjStatusClass(dotS)}" title="마지막 실행: ${dotS}"></span>
+          <span class="bj-name">${bjEsc(bjJobLabel(name))}</span>
+          <span class="bj-envtag ${PS_ENV}">${envU}</span>
+          ${care ? '<span class="bj-care"><i class="bi bi-exclamation-triangle-fill"></i>데이터 삭제</span>' : ''}
+          ${lastRun ? `<span class="bj-lastrun">${bjEsc(lastRun)} 실행</span>` : ''}
+        </div>
+        ${j.description ? `<div class="bj-desc">${bjEsc(j.description)}</div>` : ''}
+        <div class="bj-facts">
+          <span class="bj-fact">${cron ? `<i class="bi bi-calendar-event"></i>${j.schedule_expr ? '예약' : '제안'} · ${cron}` : '<i class="bi bi-calendar-x"></i>스케줄 없음'}</span>
+          ${next ? `<span class="bj-fact"><i class="bi bi-alarm"></i>다음 ${next}</span>` : ''}
+          <span class="bj-fact">${bjHealth(j.endpoint_health)}</span>
+        </div>
+      </div>
+      <div class="bj-envs">
+        <div class="bj-lane">
+          <span class="bj-env">${envU}</span>
+          <span class="bj-weather"><i class="bi ${w.icon}" style="color:${w.color}"></i>${w.label}</span>
+          ${bjSpark(runs, name, PS_ENV)}
+          <span class="bj-lane-act">
+            <button class="bj-run" onclick="runBatch('${bjEsc(name)}',true)">dry-run</button>
+            <button class="bj-run real" onclick="runBatch('${bjEsc(name)}',false)">실제</button>
+            <span class="bj-autorun-sep"></span>${bjAutoArea(name, j)}
+          </span>
+        </div>
+      </div>
+      <div class="bj-foot">
+        <button class="bj-ghost" onclick="openCronModal('${bjEsc(name)}')"><i class="bi bi-gear me-1"></i>스케줄 설정</button>
+        <button class="bj-ghost" onclick="toggleHistory('${bjEsc(name)}')"><i class="bi bi-clock-history me-1"></i>실행 이력/로그</button>
+      </div>
+      <div class="bj-history d-none" id="history-${bjEsc(name)}"></div>
+      <div class="bj-detail d-none" id="detail-${bjEsc(name)}" style="padding:.5rem 1.6rem .9rem;background:#fafbfc;border-top:1px solid #f2f4f7"></div>
+    </div>`;
+}
+let currentDetailJob = null;
+async function loadBatch() {
+    const el = document.getElementById('batch-list');
+    document.getElementById('batch-msg').innerHTML = '';
+    bjUpdateToolbar();
+    const det = document.getElementById('batch-detail');
+    // RC = 배치 제외 (PROD DB 공유)
+    if (PS_ENV === 'rc') {
+        BATCH_CACHE = {}; currentDetailJob = null;
+        if (det) { det.classList.add('d-none'); det.innerHTML = ''; }
+        el.classList.remove('d-none');
+        el.innerHTML = '<div class="bj-rc-skip"><i class="bi bi-slash-circle me-2"></i><b>RC는 배치에서 제외됩니다.</b> RC는 PROD DB를 공유하므로 배치는 <b>DEV / PROD</b> 환경에서만 운영합니다. 위 환경 띠에서 DEV 또는 PROD를 선택하세요.</div>';
+        return;
+    }
+    el.innerHTML = '<div class="text-muted p-3">로딩중...</div>';
+    try {
+        // 현재 선택된 환경(PS_ENV) 하나만 조회 — dev/prod 완전 독립
+        const jobs = await batchApi('/batch', PS_ENV);
+        const byJob = {};
+        jobs.forEach(j => { byJob[j.job] = { j }; });
+        const names = Object.keys(byJob).sort();
+        if (!names.length) {
+            BATCH_CACHE = {}; currentDetailJob = null; backToList();
+            el.innerHTML = bjEmptyMsg();
+            return;
+        }
+        await Promise.all(names.map(async name => {
+            byJob[name].runs = await batchApi(`/batch/${name}/runs?limit=20`, PS_ENV).catch(() => []);
+        }));
+        BATCH_CACHE = byJob;
+        renderBatchList();
+        if (currentDetailJob && BATCH_CACHE[currentDetailJob]) showJobDetail(currentDetailJob);
+        else { currentDetailJob = null; backToList(); }
+    } catch (e) { el.innerHTML = `<div class="text-danger p-3">로드 실패: ${bjEsc(e.message)}</div>`; }
+}
+function bjEmptyMsg() {
+    return PS_ENV === 'prod'
+        ? '<div class="text-muted p-3">PROD 환경에 등록된 배치 잡이 없습니다. prod 앱 배포 후 <b>[PROD에서 감지]</b>를 누르세요.</div>'
+        : '<div class="text-muted p-3">DEV 환경에 배치 잡이 없습니다. 앱에 <code>/api/cron/{job}</code> 엔드포인트를 배포한 뒤 <b>[DEV에서 감지]</b>를 누르세요.</div>';
+}
+function bjUpdateToolbar() {
+    const b = document.getElementById('batch-discover-btn');
+    if (b) b.innerHTML = `<i class="bi bi-arrow-repeat me-1"></i>${PS_ENV === 'rc' ? 'DEV' : PS_ENV.toUpperCase()}에서 감지`;
+}
+// 목록 한 행(젠킨스식): 상태·추세·이름·환경요약·다음실행·마지막. 행 클릭 → 상세.
+function bjRow(name, m) {
+    const j = m.j, runs = m.runs || [];
+    const care = j.destructive;
+    const dotS = runs.length ? runs[0].status : (j.last_run_at ? 'success' : 'none');
+    const w = bjWeather(runs);
+    const next = (j.enabled && j.schedule_expr) ? bjRelFuture(bjNextRun(j.schedule_expr)) : '';
+    const nextShort = next ? next.split(' · ')[0] : '';
+    const lastTxt = runs.length ? `${bjRelTime(runs[0].started_at)} · ${bjStatusInfo(runs[0].status)[1]}` : '<span class="text-muted">실행 전</span>';
+    return `<tr class="bjl-row ${care ? 'care' : ''}" onclick="showJobDetail('${bjEsc(name)}')">
+        <td class="c"><span class="bj-dot ${bjStatusClass(dotS)}" title="${dotS}"></span></td>
+        <td class="c"><i class="bi ${w.icon}" style="color:${w.color}" title="${w.label}"></i></td>
+        <td><div class="bjl-name">${bjEsc(bjJobLabel(name))} <code class="text-muted small">${bjEsc(name)}</code>${care ? '<span class="mx-care ms-1">데이터 삭제</span>' : ''}</div>${j.description ? `<div class="bjl-desc">${bjEsc(j.description)}</div>` : ''}</td>
+        <td>${bjAutoCell(j)}</td>
+        <td class="bjl-small">${nextShort ? `<i class="bi bi-alarm me-1"></i>${bjEsc(nextShort)}` : '—'}</td>
+        <td class="bjl-small">${lastTxt}</td>
+        <td class="c"><i class="bi bi-chevron-right bjl-chev"></i></td>
+    </tr>`;
+}
+function renderBatchList() {
+    const el = document.getElementById('batch-list');
+    let names = Object.keys(BATCH_CACHE).sort();
+    const q = (document.getElementById('batch-search') || {}).value || '';
+    if (q.trim()) names = names.filter(n => n.toLowerCase().includes(q.trim().toLowerCase()));
+    if (!Object.keys(BATCH_CACHE).length) return;
+    if (!names.length) { el.innerHTML = '<div class="text-muted p-3">검색 결과 없음</div>'; return; }
+    el.innerHTML = `<div class="bjl-wrap"><table class="bjl"><thead><tr>
+        <th class="c"></th><th class="c">추세</th><th>잡</th><th>자동 실행</th><th>다음 실행</th><th>마지막</th><th class="c"></th>
+        </tr></thead><tbody>` + names.map(n => bjRow(n, BATCH_CACHE[n])).join('') + '</tbody></table></div>';
+}
+function showJobDetail(name) {
+    const m = BATCH_CACHE[name]; if (!m) return;
+    currentDetailJob = name;
+    document.getElementById('batch-list').classList.add('d-none');
+    const d = document.getElementById('batch-detail');
+    d.classList.remove('d-none');
+    d.innerHTML = `<button class="bj-ghost mb-3" onclick="backToList()"><i class="bi bi-arrow-left me-1"></i>목록으로</button>` + bjCard(name, m);
+}
+function backToList() {
+    currentDetailJob = null;
+    const d = document.getElementById('batch-detail');
+    if (d) { d.classList.add('d-none'); d.innerHTML = ''; }
+    document.getElementById('batch-list').classList.remove('d-none');
+}
+async function discoverBatch() {
+    const env = PS_ENV === 'rc' ? 'dev' : PS_ENV;
+    const envU = env.toUpperCase();
+    const msg = document.getElementById('batch-msg');
+    msg.innerHTML = `<span class="text-muted">${envU} 앱에서 감지 중...</span>`;
+    try {
+        const r = await batchApi('/batch/discover', env, 'POST');
+        msg.innerHTML = r.ok
+            ? `<span class="text-success">${envU} 감지 완료: ${r.discovered}개 (${(r.jobs || []).join(', ')})</span>`
+            : `<span class="text-danger">감지 실패: ${bjEsc(r.error || '')}</span>`;
+        loadBatch();
+    } catch (e) { msg.innerHTML = `<span class="text-danger">감지 실패: ${bjEsc(e.message)}</span>`; }
+}
+// 수동 실행 (현재 환경 PS_ENV) — dev=dev-run(검증 마킹), prod=run
+async function runBatch(job, dry) {
+    const envU = PS_ENV.toUpperCase();
+    if (!dry && !confirm(`${job} ${envU} 실제 실행 — ${envU} DB가 변경됩니다. 진행할까요?`)) return;
+    const msg = document.getElementById('batch-msg');
+    msg.innerHTML = `<span class="text-muted">${bjEsc(job)} ${envU} ${dry ? 'dry-run' : '실제'} 실행 중...</span>`;
+    try {
+        const path = PS_ENV === 'dev'
+            ? `/batch/${job}/dev-run?dry_run=${dry}`
+            : `/batch/${job}/run?env=${PS_ENV}&dry_run=${dry}`;
+        const r = await batchApi(path, PS_ENV, 'POST');
+        msg.innerHTML = `<span class="${r.ok ? 'text-success' : 'text-danger'}">${bjEsc(job)} ${envU} ${dry ? 'dry-run' : '실제'}: ${r.ok ? '성공' : '실패'}</span>`;
+        loadBatch();
+    } catch (e) { msg.innerHTML = `<span class="text-danger">${bjEsc(job)} 실행 실패: ${bjEsc(e.message)}</span>`; }
+}
+async function batchAction(job, method, path, label) {
+    const msg = document.getElementById('batch-msg');
+    msg.innerHTML = `<span class="text-muted">${bjEsc(job)} ${label} 중...</span>`;
+    try {
+        const r = await batchApi(path, 'prod', method);
+        msg.innerHTML = `<span class="text-success">${bjEsc(job)} ${label} 완료${r && r.schedule_name ? ' · <code>' + bjEsc(r.schedule_name) + '</code> (' + bjEsc(r.eb_cron || '') + ')' : ''}</span>`;
+        loadBatch();
+    } catch (e) { msg.innerHTML = `<span class="text-danger">${bjEsc(job)} ${label} 실패: ${bjEsc(e.message)}</span>`; }
+}
+// 자동 실행 ON/OFF (현재 환경) — dev=팩토리 스케줄러 / prod=EventBridge
+async function toggleAuto(job, on) {
+    const j = (BATCH_CACHE[job] || {}).j || {};
+    const msg = document.getElementById('batch-msg');
+    if (PS_ENV === 'dev') {
+        if (on) {
+            const cronExpr = j.schedule_expr || j.suggested_cron;
+            if (!cronExpr) { alert('cron 스케줄이 없습니다.\n먼저 [스케줄 설정]에서 cron을 지정하세요.'); return; }
+            const human = bjCronHuman(cronExpr, j.timezone) || cronExpr;
+            const warn = j.destructive ? `\n\n⚠️ 데이터 삭제 잡: DEV DB에서 일정(${human})마다 실 데이터가 자동 삭제됩니다.` : '';
+            if (!confirm(`'${job}' DEV 자동 실행을 켭니다.\n스케줄: ${human}${warn}\n\n진행할까요?`)) return;
+            try {
+                await batchApi(`/batch/${job}`, 'dev', 'PUT', { enabled: true, schedule_expr: cronExpr });
+                msg.innerHTML = `<span class="text-success">${bjEsc(job)} DEV 자동 실행 켜짐 · ${bjEsc(human)}</span>`;
+            } catch (e) { msg.innerHTML = `<span class="text-danger">실패: ${bjEsc(e.message)}</span>`; return; }
+        } else {
+            try {
+                await batchApi(`/batch/${job}`, 'dev', 'PUT', { enabled: false });
+                msg.innerHTML = `<span class="text-muted">${bjEsc(job)} DEV 자동 실행 꺼짐</span>`;
+            } catch (e) { msg.innerHTML = `<span class="text-danger">실패: ${bjEsc(e.message)}</span>`; return; }
+        }
+        loadBatch();
+        return;
+    }
+    // prod — EventBridge
+    if (on) {
+        if (!j.prod_promoted_at) { await promoteBatch(job); }   // 최초 ON = EventBridge 생성
+        else { await batchAction(job, 'POST', `/batch/${job}/schedule-state?enabled=true`, 'PROD 자동 실행 재개'); }
+    } else {
+        await batchAction(job, 'POST', `/batch/${job}/schedule-state?enabled=false`, 'PROD 자동 실행 중지');
+    }
+}
+async function promoteBatch(job) {
+    const j = (BATCH_CACHE[job] || {}).j || {};
+    const cronExpr = j.schedule_expr || j.suggested_cron;
+    const human = cronExpr ? (bjCronHuman(cronExpr, j.timezone) || cronExpr) : '(cron 미설정 — [스케줄 설정]에서 prod cron을 먼저 지정하세요)';
+    const warn = j.destructive ? '\n\n⚠️ 데이터 삭제 잡: PROD 실 데이터가 일정마다 삭제됩니다.' : '';
+    if (!confirm(`PROD 자동 실행을 켭니다.\n스케줄: ${human}\n(최초 ON 시 AWS EventBridge 스케줄이 생성됩니다)${warn}\n\n진행할까요?`)) return;
+    await batchAction(job, 'POST', `/batch/${job}/promote`, 'PROD 자동 실행 ON');
+}
+async function unpromoteBatch(job) {
+    if (!confirm(`${job} PROD 스케줄을 제거합니다.\n\nEventBridge 스케줄이 삭제됩니다 (잡 등록·DB는 유지).\n진행할까요?`)) return;
+    await batchAction(job, 'DELETE', `/batch/${job}/promote`, 'PROD 스케줄 제거');
+}
+// 삭제 배치 결과를 사람이 읽는 타임라인으로 렌더. #2242 구조화 필드(mode/users)가
+// 있으면 타임라인, 없으면(옛 결과·기타 잡·에러) 원본 JSON으로 폴백.
+function bjJobLabel(job) {
+    return ({
+        'subscription-data-purge': '구독 해지 후 데이터 삭제',
+        'data-purge': '회원 탈퇴 후 완전삭제',
+        'billing-reconcile': '결제 상태 동기화',
+    })[job] || job || '배치';
+}
+function bjRawPre(r, x) {
+    return `<pre style="background:#0f172a;color:#e2e8f0;border-radius:10px;padding:.85rem 1rem;font-size:.74rem;max-height:280px;overflow:auto;margin:0;white-space:pre-wrap">${bjEsc(JSON.stringify(x || { error: r.error }, null, 2))}</pre>`;
+}
+function bjRawToggle(rawPre) {
+    const id = 'raw-' + Math.random().toString(36).slice(2, 9);
+    return `<div class="bj-tl-raw"><a href="#" onclick="document.getElementById('${id}').classList.toggle('d-none');return false;"><i class="bi bi-code-slash me-1"></i>원본 JSON</a><div id="${id}" class="d-none mt-1">${rawPre}</div></div>`;
+}
+function bjRenderResult(r) {
+    const x = r.result;
+    const rawPre = bjRawPre(r, x);
+    // 타임라인 스키마가 아니면 원본 JSON 그대로
+    if (!x || typeof x !== 'object' || x.mode == null || !Array.isArray(x.users)) return rawPre;
+
+    const dry = x.mode === 'dry_run';
+    const rowsTotal = (dry ? x.would_delete_rows_total : x.deleted_rows_total) ?? 0;
+    const verb = dry ? '삭제예정' : '삭제';
+    const modeLabel = dry ? '미리보기(dry-run)' : '실제삭제';
+    const rdays = (x.policy && x.policy.retention_days != null) ? x.policy.retention_days : null;
+    const ptype = x.policy && x.policy.type;
+    const policyText = (ptype === 'subscription_expired' && rdays != null) ? `구독 해지 후 ${rdays}일 경과 시 케어데이터 삭제`
+        : (rdays != null ? `보관 ${rdays}일 경과분 삭제` : '—');
+    const env = x.environment || r.environment || '';
+    const tableSet = new Set();
+    (x.users || []).forEach(u => (u.tables || []).forEach(t => tableSet.add(t.table)));
+
+    let html = `<div class="bj-tl">`;
+    html += `<div class="bj-tl-head${dry ? ' dry' : ''}">━ ${bjEsc(bjJobLabel(x.job))} · ${bjEsc(String(env))} · <b>${modeLabel}</b></div>`;
+    html += `<div class="bj-tl-meta">정책 ${bjEsc(policyText)} · 시작 ${bjEsc(bjFmtTime(x.started_at) || '')}`
+        + `${x.duration_ms != null ? ' · ' + x.duration_ms + 'ms' : ''} · run ${bjEsc(x.run_id || '—')}`
+        + `${x.actor ? ' · ' + bjEsc(x.actor) : ''}${x._http_status ? ' · http ' + x._http_status : ''}</div>`;
+
+    if (x.aborted) {
+        html += `<div class="bj-tl-abort">■ 중단됨${x.reason ? ' · ' + bjEsc(x.reason) : ''}`
+            + `${Array.isArray(x.unhandled_tables) && x.unhandled_tables.length ? ' · 미분류: ' + bjEsc(x.unhandled_tables.join(', ')) : ''}`
+            + `${x.candidates != null ? ' · 후보 ' + x.candidates : ''}</div>`;
+        return html + bjRawToggle(rawPre) + `</div>`;
+    }
+
+    const n = x.users.length;
+    html += `<div class="bj-tl-sum">대상 <b>${n}명</b> · ${verb} <b>${rowsTotal}행</b> (${tableSet.size}테이블) · 오류 0</div>`;
+    if (!n) {
+        html += `<div class="bj-tl-empty">${verb} 대상 없음 (후보 ${x.candidates ?? 0})</div>`;
+        return html + bjRawToggle(rawPre) + `</div>`;
+    }
+
+    html += x.users.map((u, ui) => {
+        const days = u.days_since != null ? u.days_since + '일 경과' : '경과일 미상';
+        const subEnd = u.subscription_end ? String(u.subscription_end).slice(0, 10) : '—';
+        const tbls = u.tables || [];
+        const cid = 'tlc-' + String(x.run_id || 'r').replace(/[^a-zA-Z0-9_-]/g, '') + '-' + ui + '-' + Math.random().toString(36).slice(2, 6);
+        const chips = tbls.map(t =>
+            `<span class="bj-tl-chip">${bjEsc(t.table)}<b>${t.deleted}</b></span>`).join('');
+        const keep = (u.preserved && u.preserved.length)
+            ? `<div class="bj-tl-keep">보존(삭제 안 함): ${bjEsc(u.preserved.join(' · '))}</div>` : '';
+        return `<div class="bj-tl-user">
+            <div class="bj-tl-u-head">👤 #${bjEsc(String(u.user_id))} <span class="em">${bjEsc(u.email_masked || u.email || '')}</span></div>
+            <div class="bj-tl-u-sub">해지·만료 ${bjEsc(subEnd)} → ${bjEsc(days)}</div>
+            <div class="bj-tl-toggle" onclick="this.classList.toggle('open');document.getElementById('${cid}').classList.toggle('d-none')">
+              <i class="bi bi-caret-right-fill"></i><span>${tbls.length}개 테이블 · <b>${u.subtotal_rows || 0}행</b> ${dry ? '삭제예정' : '삭제'} <span style="color:#98a2b3;font-weight:400">· 클릭하면 테이블별</span></span></div>
+            <div id="${cid}" class="bj-tl-chips d-none">${chips}</div>
+            ${keep}
+        </div>`;
+    }).join('');
+
+    return html + bjRawToggle(rawPre) + `</div>`;
+}
+// ── 실행 로그 팝업: 구조화 결과를 터미널 로그처럼 한 줄씩 렌더 ──
+function bjLogTs(iso) {
+    if (!iso) return '--:--:--.---';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).slice(0, 23);
+    const p = (n, l = 2) => String(n).padStart(l, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+}
+function bjLogLine(t, lv, msg) {
+    const cls = { INFO: 'i', DEL: 'd', OK: 'ok', PLAN: 'p', DONE: 'done', WARN: 'w', ERR: 'e', META: 'm', ABORT: 'e' }[lv] || 'i';
+    return `<div class="ln"><span class="ts">${bjLogTs(t)}</span><span class="lv ${cls}">${lv.padEnd(5)}</span><span class="msg">${bjEsc(msg)}</span></div>`;
+}
+function bjBuildLog(r) {
+    const x = r.result;
+    if (!x || typeof x !== 'object' || x.mode == null || !Array.isArray(x.users)) {
+        const body = bjEsc(JSON.stringify(x || { error: r.error }, null, 2));
+        return `<div class="bj-log"><div class="ln"><span class="ts">${bjLogTs(r.started_at)}</span><span class="lv m">JSON </span><span class="msg">${body}</span></div></div>`;
+    }
+    const dry = x.mode === 'dry_run';
+    const rdays = (x.policy && x.policy.retention_days != null) ? x.policy.retention_days : null;
+    const ptype = x.policy && x.policy.type;
+    const policyText = (ptype === 'subscription_expired' && rdays != null) ? `구독 해지 후 ${rdays}일 경과 시 케어데이터 삭제`
+        : (rdays != null ? `보관 ${rdays}일 경과분 삭제` : '정책 미상');
+    const env = x.environment || r.environment || '';
+    const rowsTotal = (dry ? x.would_delete_rows_total : x.deleted_rows_total) ?? 0;
+    let L = '';
+    L += bjLogLine(x.started_at, 'INFO', `▶ 배치 시작: ${x.job} · env=${env} · mode=${dry ? 'dry-run(미리보기)' : '실제삭제'}`);
+    L += bjLogLine(x.started_at, 'INFO', `정책: ${policyText}`);
+    if (x.aborted) {
+        L += bjLogLine(x.finished_at || x.started_at, 'ABORT', `■ 중단됨${x.reason ? ' · ' + x.reason : ''}`
+            + `${Array.isArray(x.unhandled_tables) && x.unhandled_tables.length ? ' · 미분류=' + x.unhandled_tables.join(',') : ''} · 후보=${x.candidates ?? 0}`);
+        return `<div class="bj-log">${L}</div>` + bjRawToggle(bjRawPre(r, x));
+    }
+    L += bjLogLine(x.started_at, 'INFO', `후보 스캔 → ${x.candidates ?? x.users.length}명 · 스키마 드리프트 가드 통과`);
+    x.users.forEach(u => {
+        const subEnd = u.subscription_end ? String(u.subscription_end).slice(0, 10) : '—';
+        L += bjLogLine(u.started_at, 'INFO', `┌ #${u.user_id} ${u.email_masked || u.email || ''} · 구독 해지 ${subEnd} (${u.days_since != null ? u.days_since + '일 경과' : '경과 미상'})`);
+        (u.tables || []).forEach(t => {
+            L += bjLogLine(t.at, 'DEL', `│   ${String(t.table).padEnd(34)} ${String(t.deleted).padStart(4)} rows${dry ? '  (예정)' : ''}`);
+        });
+        const keep = (u.preserved && u.preserved.length) ? ` · 보존=${u.preserved.join(',')}` : '';
+        L += bjLogLine(u.committed_at || u.started_at, dry ? 'PLAN' : 'OK', `└ #${u.user_id} ${dry ? '삭제예정' : '커밋 완료'} · 소계 ${u.subtotal_rows || 0} rows${keep}`);
+    });
+    L += bjLogLine(x.finished_at, 'DONE', `■ 완료 · 대상 ${x.users.length}명 · ${dry ? '삭제예정' : '삭제'} ${rowsTotal} rows · 오류 0`);
+    L += bjLogLine(x.finished_at, 'META', `run_id=${x.run_id || '—'} · actor=${x.actor || '—'} · http=${x._http_status ?? '—'}${x.duration_ms != null ? ' · ' + x.duration_ms + 'ms' : ''}`);
+    return `<div class="bj-log">${L}</div>` + bjRawToggle(bjRawPre(r, x));
+}
+function bjOpenLog(name, env, id) {
+    const arr = (BATCH_CACHE[name] || {}).runs || [];
+    const r = arr.find(x => x.id === id); if (!r) return;
+    const [sc, sl] = bjStatusInfo(r.status);
+    document.getElementById('batchLogTitle').innerHTML =
+        `<i class="bi bi-terminal me-1"></i>${bjEsc(name)} <span class="text-muted">· ${bjEsc(bjFmtTime(r.started_at))} · ${bjEsc(String(r.environment || '').toUpperCase())} · ${r.dry_run ? 'dry-run' : '실제'} · <span style="color:${sc}">●</span> ${bjEsc(sl)}</span>`;
+    document.getElementById('batchLogBody').innerHTML = bjBuildLog(r);
+    new bootstrap.Modal(document.getElementById('batchLogModal')).show();
+}
+function bjShowRun(name, env, id) { bjOpenLog(name, env, id); }
+function openBatchHelp() { new bootstrap.Modal(document.getElementById('batchHelpModal')).show(); }
+function toggleHistory(name) {
+    const el = document.getElementById('history-' + name);
+    if (!el.classList.contains('d-none')) { el.classList.add('d-none'); return; }
+    const m = BATCH_CACHE[name] || {};
+    const runs = (m.runs || []).slice().sort((a, b) => String(b.started_at || '').localeCompare(String(a.started_at || '')));
+    if (!runs.length) { el.innerHTML = '<div class="small text-muted py-2">실행 이력이 없습니다.</div>'; el.classList.remove('d-none'); return; }
+    el.innerHTML = `<div class="bj-history-head">
+        <span class="t"><i class="bi bi-clock-history"></i>${PS_ENV.toUpperCase()} 실행 이력/로그 · <code>${bjEsc(name)}</code> <span class="hint">로그보기 = 팝업</span></span>
+        <button class="bj-ghost" style="padding:.28rem .65rem" onclick="document.getElementById('history-${bjEsc(name)}').classList.add('d-none')">닫기</button>
+      </div>
+      <table><thead><tr>
+        <th>시각</th><th>env</th><th>트리거</th><th>종류</th><th>상태</th><th>소요</th><th>결과</th><th></th></tr></thead><tbody>`
+        + runs.map((r) => {
+            const [sc, sl] = bjStatusInfo(r.status);
+            return `<tr class="run-row" onclick="bjOpenLog('${bjEsc(name)}','${r.environment}',${r.id})">
+            <td class="text-nowrap">${bjFmtTime(r.started_at)}</td>
+            <td><span class="run-env ${r.environment === 'prod' ? 'prod' : ''}">${bjEsc(String(r.environment || '').toUpperCase())}</span></td>
+            <td>${bjEsc(r.trigger)}</td>
+            <td>${r.dry_run ? '<span class="text-muted">dry-run</span>' : '실제'}</td>
+            <td><span class="run-status"><span class="d" style="background:${sc}"></span>${sl}</span></td>
+            <td>${r.duration_ms != null ? r.duration_ms + 'ms' : '—'}</td>
+            <td>${bjEsc(bjSummary(r))}</td>
+            <td class="text-end"><button class="bj-ghost" style="padding:.2rem .55rem" onclick="event.stopPropagation();bjOpenLog('${bjEsc(name)}','${r.environment}',${r.id})"><i class="bi bi-terminal me-1"></i>로그보기</button></td></tr>`;
+        }).join('')
+        + '</tbody></table>';
+    el.classList.remove('d-none');
+}
+function openCronModal(name) {
+    // 화면 전체가 현재 환경(PS_ENV) 하나이므로, cron도 그 환경 것만 편집.
+    cronModalJob = name;
+    cronModalEnv = PS_ENV;
+    const j = (BATCH_CACHE[name] || {}).j || {};
+    document.getElementById('cron-job-name').textContent = name;
+    document.getElementById('cron-env-label').textContent = PS_ENV.toUpperCase();
+    document.getElementById('cron-suggested').textContent = j.suggested_cron || '(앱 제안 없음)';
+    document.getElementById('cron-expr').value = j.schedule_expr || j.suggested_cron || '';
+    document.getElementById('cron-batch').value = j.batch_size != null ? j.batch_size : 100;
+    document.getElementById('cron-maxdel').value = j.max_delete != null ? j.max_delete : 1000;
+    cronPreview();
+    new bootstrap.Modal(document.getElementById('cronModal')).show();
+}
+function applyPreset(expr) { document.getElementById('cron-expr').value = expr; cronPreview(); }
+function cronPreview() {
+    const v = document.getElementById('cron-expr').value.trim();
+    const el = document.getElementById('cron-preview');
+    if (!v) { el.className = 'cron-preview invalid'; el.innerHTML = '<i class="bi bi-exclamation-circle-fill me-2"></i>표현식을 입력하세요'; return; }
+    if (v.split(/\s+/).length !== 5) { el.className = 'cron-preview invalid'; el.innerHTML = '<i class="bi bi-exclamation-circle-fill me-2"></i>cron은 5칸(분 시 일 월 요일)이어야 합니다'; return; }
+    el.className = 'cron-preview';
+    el.innerHTML = `<i class="bi bi-check-circle-fill me-2" style="color:#16a34a"></i><b class="me-1">${bjEsc(bjCronHuman(v, 'Asia/Seoul'))}</b> 에 실행 <span class="text-muted small ms-1">(${bjEsc(v)})</span>`;
+}
+async function saveCron() {
+    // 스케줄/배치/상한만 저장. 자동 실행 ON/OFF는 각 환경 레인의 토글로 제어(여기선 안 건드림).
+    const body = {
+        schedule_expr: document.getElementById('cron-expr').value.trim() || null,
+        batch_size: +document.getElementById('cron-batch').value,
+        max_delete: +document.getElementById('cron-maxdel').value,
+    };
+    try {
+        await batchApi(`/batch/${cronModalJob}`, cronModalEnv, 'PUT', body);
+        bootstrap.Modal.getInstance(document.getElementById('cronModal')).hide();
+        loadBatch();
+    } catch (e) { alert('저장 실패: ' + e.message); }
+}
+
+function applyEnvStyle() {
+    document.getElementById('env-strip').className = 'ps-envstrip ' + (PS_ENV_LOCK ? 'env-none' : 'env-' + PS_ENV);
+    document.getElementById('env-hint').innerHTML = PS_ENV_LOCK
+        ? `<span class="text-muted"><i class="bi bi-slash-circle me-1"></i>${PS_ENV_LOCK}</span>`
+        : ENV_HINTS[PS_ENV];
+    const pe = document.getElementById('pay-test-env');
+    if (pe) pe.textContent = PS_ENV;
+    const me = document.getElementById('mail-test-env');
+    if (me) me.textContent = PS_ENV;
+}
+
+// 탭별 환경 사다리 상태: 환경 무관 탭이면 비활성 + 사유 표시, 배치 탭이면 RC를 '배치 제외'로 흐리게.
+function applyTabEnvContext(tabId) {
+    PS_ENV_LOCK = ENV_AGNOSTIC_TABS[tabId] || '';
+    const onBatch = tabId === 'tab-batch';
+    const ladder = document.querySelector('.env-ladder');
+    if (ladder) {
+        ladder.classList.toggle('env-disabled', !!PS_ENV_LOCK);
+        ladder.classList.toggle('batch-skip-rc', onBatch);
+        ladder.setAttribute('aria-disabled', PS_ENV_LOCK ? 'true' : 'false');
+    }
+    document.querySelectorAll('input[name="ps-env"]').forEach(r => { r.disabled = !!PS_ENV_LOCK; });
+    const hint = document.getElementById('env-hint');
+    if (hint) hint.style.display = onBatch ? 'none' : '';
+    applyEnvStyle();
+}
+// ---- 지식베이스 (RAG KB) — 이름 있는 컬렉션 모델 (/api/rag/*) ----
+let KB_PREFIX = '';      // {프로젝트명 슬러그} (업로드 대상 키 prefix)
+let KB_SELECTED = [];    // 현재 참조 중인 kb_key 리스트
+async function loadKb() {
+    try {
+        const r = await fetch(`/api/rag/config/${PS_PID}`);
+        if (!r.ok) throw new Error('config');
+        const c = await r.json();
+        KB_SELECTED = c.rag_collection_keys || [];
+        // suggested_key = "{prefix}-default" → prefix 추출
+        KB_PREFIX = (c.suggested_key || '').replace(/-default$/, '');
+        document.getElementById('kb-prefix').textContent = KB_PREFIX + '-';
+        if (!document.getElementById('kb-child').value) document.getElementById('kb-child').value = 'doc';
+        updateKbTargetKey();
+        renderKbCollections(c.collections || [], KB_SELECTED);
+        await loadKbSources();
+    } catch (e) {
+        document.getElementById('kb-collections').innerHTML = '<div class="text-danger small">KB 설정을 불러오지 못했습니다.</div>';
+    }
+}
+function renderKbCollections(cols, selected) {
+    const box = document.getElementById('kb-collections');
+    const note = document.getElementById('kb-effective-note');
+    if (!cols.length) {
+        box.innerHTML = '<div class="text-muted small">아직 컬렉션이 없습니다. 아래에서 문서를 업로드하면 컬렉션이 생성됩니다.</div>';
+        note.textContent = '';
+        return;
+    }
+    box.innerHTML = cols.map(c => {
+        const checked = selected.includes(c.kb_key) ? 'checked' : '';
+        const owner = c.owner_project_id ? ` · 만든 프로젝트 #${c.owner_project_id}` : '';
+        return `<div class="form-check">
+            <input class="form-check-input kb-col-chk" type="checkbox" value="${escapeHtml(c.kb_key)}" id="kbcol-${escapeHtml(c.kb_key)}" ${checked}>
+            <label class="form-check-label" for="kbcol-${escapeHtml(c.kb_key)}">
+                <b>${escapeHtml(c.kb_key)}</b>
+                <span class="text-muted small">· 소스 ${c.source_count || 0} · 청크 ${c.chunk_count || 0}${owner}</span>
+            </label></div>`;
+    }).join('');
+    const n = selected.length;
+    note.innerHTML = n
+        ? `<i class="bi bi-check-circle text-success"></i> ${n}개 컬렉션 참조 중 → RAG <b>활성</b> (대화하기/질문에서 자동 사용).`
+        : `<i class="bi bi-dash-circle text-muted"></i> 참조 컬렉션 없음 → RAG <b>비활성</b>. 컬렉션을 선택하고 [참조 저장]을 누르세요.`;
+}
+function updateKbTargetKey() {
+    const child = (document.getElementById('kb-child').value || '').trim()
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    document.getElementById('kb-target-key').value = KB_PREFIX + '-' + (child || 'default');
+}
+function kbTargetKey() {
+    return (document.getElementById('kb-target-key').value || '').trim();
+}
+async function saveKbConfig() {
+    const keys = Array.from(document.querySelectorAll('.kb-col-chk:checked')).map(c => c.value);
+    const r = await fetch(`/api/rag/config/${PS_PID}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rag_collection_keys: keys }),
+    });
+    if (r.ok) { toast('참조 컬렉션 저장됨'); loadKb(); }
+    else { const e = await r.json().catch(() => ({})); toast(e.detail || '저장 실패', false); }
+}
+async function addKbUrl() {
+    const url = document.getElementById('kb-url').value.trim();
+    if (!url) return;
+    const r = await fetch('/api/rag/sources/url', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: PS_PID, url, collection_key: kbTargetKey() }),
+    });
+    if (r.ok) { document.getElementById('kb-url').value = ''; toast(`URL 추가됨 → ${kbTargetKey()} (처리 중)`); setTimeout(loadKb, 900); }
+    else { const e = await r.json().catch(() => ({})); toast(e.detail || 'URL 추가 실패', false); }
+}
+async function uploadKbFile() {
+    const f = document.getElementById('kb-file').files[0];
+    if (!f) return;
+    const ck = kbTargetKey();
+    const btn = document.getElementById('kb-upload-btn');
+    btn.disabled = true; const note = document.getElementById('kb-add-note'); note.textContent = '업로드 중…';
+    try {
+        const pr = await fetch('/api/rag/presign', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ project_id: PS_PID, filename: f.name, content_type: f.type || 'application/octet-stream', collection_key: ck }),
+        });
+        if (!pr.ok) { const e = await pr.json().catch(() => ({})); throw new Error(e.detail || 'presign 실패'); }
+        const info = await pr.json();
+        const put = await fetch(info.url, { method: 'PUT', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+        if (!put.ok) throw new Error('S3 업로드 실패');
+        const ing = await fetch('/api/rag/sources/s3', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ project_id: PS_PID, s3_key: info.key, filename: f.name, content_type: f.type || null, collection_key: info.collection_key || ck }),
+        });
+        if (!ing.ok) { const e = await ing.json().catch(() => ({})); throw new Error(e.detail || '인제스트 실패'); }
+        note.textContent = ''; document.getElementById('kb-file').value = '';
+        toast(`업로드됨 → ${ck} (처리 중)`); setTimeout(loadKb, 1100);
+    } catch (e) { note.textContent = ''; toast(e.message || '업로드 실패', false); }
+    finally { btn.disabled = false; }
+}
+let KB_POLL = null;
+async function loadKbSources() {
+    const box = document.getElementById('kb-sources');
+    try {
+        const r = await fetch(`/api/rag/sources?project_id=${PS_PID}`);
+        const rows = await r.json();
+        // pending/processing 소스가 있으면 자동 폴링(ready/failed 될 때까지)
+        if (KB_POLL) { clearTimeout(KB_POLL); KB_POLL = null; }
+        if (Array.isArray(rows) && rows.some(s => s.status === 'pending' || s.status === 'processing')) {
+            KB_POLL = setTimeout(loadKbSources, 3000);
+        }
+        if (!Array.isArray(rows) || !rows.length) {
+            box.innerHTML = '<div class="text-muted small">참조 중인 컬렉션에 소스가 없습니다. (위에서 컬렉션을 참조하거나 문서를 업로드하세요)</div>';
+            return;
+        }
+        const badge = { ready: 'success', pending: 'secondary', processing: 'info', failed: 'danger' };
+        box.innerHTML = `<table class="table table-sm align-middle mb-0"><thead><tr>
+            <th>컬렉션</th><th>출처</th><th>상태</th><th class="text-end">청크</th><th>업로드#</th><th class="text-end">관리</th></tr></thead><tbody>` +
+            rows.map(s => `<tr>
+                <td class="small"><span class="badge bg-light text-dark border">${escapeHtml(s.collection_key || '')}</span></td>
+                <td class="text-break small">${escapeHtml(s.title || s.origin || '')}</td>
+                <td><span class="badge bg-${badge[s.status] || 'secondary'}">${s.status}</span>${s.error ? ` <i class="bi bi-exclamation-circle text-danger" title="${escapeHtml(s.error)}"></i>` : ''}</td>
+                <td class="text-end">${s.chunk_count || 0}</td>
+                <td class="small text-muted">${s.origin_project_id ? ('#' + s.origin_project_id) : '—'}</td>
+                <td class="text-end">
+                    <div class="form-check form-switch d-inline-block me-2" title="검색 사용">
+                        <input class="form-check-input" type="checkbox" ${s.is_enabled ? 'checked' : ''} onchange="toggleKbSource(${s.id}, this.checked)">
+                    </div>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteKbSource(${s.id})"><i class="bi bi-trash"></i></button>
+                </td></tr>`).join('') + '</tbody></table>';
+    } catch (e) { box.innerHTML = '<div class="text-danger small">소스 목록을 불러오지 못했습니다.</div>'; }
+}
+async function toggleKbSource(id, on) {
+    const r = await fetch(`/api/rag/sources/${id}/enabled`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_enabled: on }),
+    });
+    if (!r.ok) { toast('변경 실패', false); loadKbSources(); }
+}
+async function deleteKbSource(id) {
+    if (!confirm('이 소스와 청크를 삭제할까요?')) return;
+    const r = await fetch(`/api/rag/sources/${id}`, { method: 'DELETE' });
+    if (r.ok) { toast('삭제됨'); loadKbSources(); } else { toast('삭제 실패', false); }
+}
+function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ----- 마이그레이션 (dev→prod 또는 다른 프로젝트 dev→dev) -----
+// _migState: 현재 모드와 출처/대상. migrateTable() 클릭 핸들러가 참조.
+let _migState = { mode: 'prod', srcPid: PS_PID, dstPid: PS_PID };
+let _migSiblingsLoaded = false;
+
+function migTableRows(list, side, destNames) {
+    if (!list || !list.length) {
+        return '<div class="text-muted small py-2">테이블이 없습니다.</div>';
+    }
+    return `<div class="list-group">${list.map(t => {
+        const rows = (t.rows == null) ? '—' : t.rows.toLocaleString();
+        if (side === 'src') {
+            // destNames가 주어졌고(대상 로드됨) 대상에 그 테이블이 없으면 비활성화
+            const missing = destNames && !destNames.has(t.name);
+            if (missing) {
+                return `<div class="list-group-item d-flex justify-content-between align-items-center opacity-50" style="cursor:not-allowed"
+                    title="대상 DB에 '${escapeHtml(t.name)}' 테이블이 없어 복사할 수 없습니다. 대상 프로젝트를 먼저 배포해 스키마를 생성하세요.">
+                    <span><i class="bi bi-table me-2 text-secondary"></i><code>${escapeHtml(t.name)}</code></span>
+                    <span class="badge bg-light text-secondary border"><i class="bi bi-slash-circle me-1"></i>대상에 없음</span>
+                </div>`;
+            }
+            return `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+                onclick="migrateTable('${escapeHtml(t.name)}', ${t.rows == null ? 'null' : t.rows})">
+                <span><i class="bi bi-table me-2 text-secondary"></i><code>${escapeHtml(t.name)}</code></span>
+                <span class="badge bg-light text-dark border">${rows} rows <i class="bi bi-arrow-right ms-1 text-primary"></i></span>
+            </button>`;
+        }
+        return `<div class="list-group-item d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-table me-2 text-secondary"></i><code>${escapeHtml(t.name)}</code></span>
+            <span class="badge bg-light text-dark border">${rows} rows</span>
+        </div>`;
+    }).join('')}</div>`;
+}
+
+function onMigModeChange() {
+    const mode = (document.querySelector('input[name="migMode"]:checked') || {}).value || 'prod';
+    document.getElementById('mig-source-wrap').classList.toggle('d-none', mode !== 'dev');
+    if (mode === 'dev' && !_migSiblingsLoaded) {
+        loadSiblingProjects().then(loadMigration);
+    } else {
+        loadMigration();
+    }
+}
+
+async function loadSiblingProjects() {
+    const sel = document.getElementById('mig-source-select');
+    try {
+        const r = await fetch(`/api/db-migration/sibling-projects/${PS_PID}`);
+        if (!r.ok) throw new Error(await r.text());
+        const data = await r.json();
+        _migSiblingsLoaded = true;
+        if (!data.siblings || !data.siblings.length) {
+            sel.innerHTML = '<option value="">같은 repo 프로젝트 없음</option>';
+            return;
+        }
+        sel.innerHTML = data.siblings
+            .map(p => `<option value="${p.id}">#${p.id} ${escapeHtml(p.name)}</option>`).join('');
+    } catch (e) {
+        sel.innerHTML = '<option value="">불러오기 실패</option>';
+    }
+}
+
+async function loadMigration() {
+    const srcEl = document.getElementById('mig-dev-list');
+    const dstEl = document.getElementById('mig-prod-list');
+    const srcLabel = document.getElementById('mig-src-label');
+    const dstLabel = document.getElementById('mig-dst-label');
+    const mode = (document.querySelector('input[name="migMode"]:checked') || {}).value || 'prod';
+    srcEl.innerHTML = '로딩중...';
+    dstEl.innerHTML = '로딩중...';
+
+    if (mode === 'dev') {
+        // 현재 프로젝트 = 항상 출처(export). 드롭다운 = 대상(import) 프로젝트.
+        const dstPid = parseInt((document.getElementById('mig-source-select') || {}).value, 10);
+        _migState = { mode: 'dev', srcPid: PS_PID, dstPid: dstPid };
+        srcLabel.textContent = `#${PS_PID} dev (현재)`;
+        dstLabel.textContent = dstPid ? `#${dstPid} dev` : 'dev DB';
+        let srcTables = null;
+        try {
+            const rs = await fetch(`/api/db-migration/tables/${PS_PID}`);
+            if (!rs.ok) throw new Error(await rs.text());
+            srcTables = (await rs.json()).dev;
+        } catch (e) {
+            srcEl.innerHTML = `<div class="text-danger small">불러오기 실패: ${escapeHtml(String(e))}</div>`;
+        }
+        if (!dstPid) {
+            // 대상 미선택: 출처 전부 활성(선택 후 대상에 없는 것만 비활성화됨)
+            if (srcTables) srcEl.innerHTML = migTableRows(srcTables, 'src', null);
+            dstEl.innerHTML = '<div class="text-muted small py-2">대상 프로젝트를 선택하세요.</div>';
+            return;
+        }
+        try {
+            const rd = await fetch(`/api/db-migration/tables/${dstPid}`);
+            if (!rd.ok) throw new Error(await rd.text());
+            const dstTables = (await rd.json()).dev;
+            const destNames = new Set(dstTables.map(t => t.name));
+            if (srcTables) srcEl.innerHTML = migTableRows(srcTables, 'src', destNames);
+            dstEl.innerHTML = migTableRows(dstTables, 'dst');
+        } catch (e) {
+            if (srcTables) srcEl.innerHTML = migTableRows(srcTables, 'src', null);
+            dstEl.innerHTML = `<div class="text-danger small">불러오기 실패: ${escapeHtml(String(e))}</div>`;
+        }
+        return;
+    }
+
+    // mode === 'prod' (기존): 이 프로젝트 dev → prod
+    _migState = { mode: 'prod', srcPid: PS_PID, dstPid: PS_PID };
+    srcLabel.textContent = 'dev DB';
+    dstLabel.textContent = 'prod DB';
+    try {
+        const r = await fetch(`/api/db-migration/tables/${PS_PID}`);
+        if (!r.ok) throw new Error(await r.text());
+        const data = await r.json();
+        const destNames = new Set((data.prod || []).map(t => t.name));
+        srcEl.innerHTML = migTableRows(data.dev, 'src', destNames);
+        dstEl.innerHTML = migTableRows(data.prod, 'dst');
+    } catch (e) {
+        srcEl.innerHTML = `<div class="text-danger small">불러오기 실패: ${escapeHtml(String(e))}</div>`;
+        dstEl.innerHTML = '';
+    }
+}
+
+async function migrateTable(name, rows) {
+    const cnt = (rows == null) ? '' : ` (${rows.toLocaleString()} rows)`;
+    const st = _migState;
+    let confirmMsg, body;
+    if (st.mode === 'dev') {
+        if (!st.dstPid) { toast('대상 프로젝트를 선택하세요.', false); return; }
+        confirmMsg = `#${st.srcPid} dev(현재 프로젝트)의 '${name}'${cnt} 테이블을 #${st.dstPid} dev로 마이그레이션합니다.\n\n방식: UPSERT (같은 PK는 현재 프로젝트 값으로 덮어쓰기, 대상-only row는 보존)\n방향: #${st.srcPid} dev → #${st.dstPid} dev\n\n진행할까요?`;
+        body = { project_id: PS_PID, table: name, source_project_id: st.srcPid, dest_project_id: st.dstPid, source_env: 'dev', dest_env: 'dev' };
+    } else {
+        confirmMsg = `dev DB의 '${name}'${cnt} 테이블을 prod DB로 마이그레이션합니다.\n\n방식: UPSERT (같은 PK는 dev 값으로 덮어쓰기, prod-only row는 보존)\n방향: dev → prod (단방향)\n\n진행할까요?`;
+        body = { project_id: PS_PID, table: name };
+    }
+    if (!confirm(confirmMsg)) return;
+    toast(`'${name}' 마이그레이션 중...`);
+    try {
+        const r = await fetch('/api/db-migration/migrate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || '실패');
+        const x = data.result;
+        const dstName = (st.mode === 'dev') ? `#${x.dest_project_id} dev` : 'prod';
+        const srcName = (st.mode === 'dev') ? `#${x.source_project_id} dev` : 'dev';
+        let msg = `'${x.table}' 완료 — ${dstName} ${x.dest_before}→${x.dest_after} (${srcName} ${x.source_rows} rows 반영)`;
+        if (x.skipped_columns && x.skipped_columns.length) {
+            msg += ` · 대상에 없는 컬럼 제외: ${x.skipped_columns.join(', ')}`;
+        }
+        toast(msg);
+        loadMigration();
+    } catch (e) {
+        toast(`마이그레이션 실패: ${String(e).replace('Error: ', '')}`, false);
+    }
+}
+
+function reloadActiveTab() {
+    const id = (document.querySelector('.ps-side .nav-link.active') || {}).id || 'tab-overview';
+    if (id === 'tab-overview') loadOverview();
+    else if (id === 'tab-kb') loadKb();
+    else if (id === 'tab-payment') { loadPayment(); loadProducts(); loadStripeProducts(); }
+    else if (id === 'tab-auth') loadOauth();
+    else if (id === 'tab-mail') loadMail();
+    else if (id === 'tab-storage') loadStorage();
+    else if (id === 'tab-settings') loadSettings();
+    else if (id === 'tab-batch') loadBatch();
+    else if (id === 'tab-migration') loadMigration();
+    else if (id === 'tab-logs') loadLogs();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    applyTabEnvContext('tab-overview');
+    loadOverview();
+    document.getElementById('tab-overview').addEventListener('shown.bs.tab', loadOverview);
+    document.getElementById('tab-payment').addEventListener('shown.bs.tab', () => { loadPayment(); loadProducts(); loadStripeProducts(); });
+    document.getElementById('tab-auth').addEventListener('shown.bs.tab', loadOauth);
+    document.getElementById('tab-mail').addEventListener('shown.bs.tab', loadMail);
+    document.getElementById('tab-storage').addEventListener('shown.bs.tab', loadStorage);
+    document.getElementById('tab-kb').addEventListener('shown.bs.tab', loadKb);
+    document.getElementById('tab-settings').addEventListener('shown.bs.tab', loadSettings);
+    document.getElementById('tab-batch').addEventListener('shown.bs.tab', loadBatch);
+    document.getElementById('tab-migration').addEventListener('shown.bs.tab', loadMigration);
+    document.getElementById('tab-logs').addEventListener('shown.bs.tab', loadLogs);
+    // 탭이 바뀔 때마다 사다리 상태 갱신 (환경 무관 탭 → 비활성 / 배치 탭 → RC 제외)
+    document.querySelectorAll('.ps-side .nav-link').forEach(l => {
+        l.addEventListener('shown.bs.tab', (e) => applyTabEnvContext(e.target.id));
+    });
+    document.querySelectorAll('input[name="ps-env"]').forEach(r => {
+        r.addEventListener('change', (e) => { PS_ENV = e.target.value; applyEnvStyle(); reloadActiveTab(); });
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

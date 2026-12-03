@@ -1,0 +1,82 @@
+__pycache__/
+venv/
+venv
+.env
+.env.local
+jang2su-cd/
+my-developer/
+*.pyc
+*.pyo
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+server.log
+ai_outputs/
+app_runner/
+workspace/
+isolated_workspaces/
+AGENTS.md
+logs/
+app_logs/
+.dev_factory.pid
+dev_factory.pid
+
+# Test Runner Service
+test_runner_workspaces/
+test_runner_logs/
+test_runner.db
+test_runner/test_runner.pid
+
+# Migration scripts (temporary)
+sqlite_export.json
+migrate_to_mysql.py
+migrate_to_mysql_no_fk.py
+import_data_only.py
+complete_migration.sh
+
+# Ticket prompt files
+.ticket-*.txt
+
+# File-based storage (settings and locks)
+data/
+
+# Database configuration (contains credentials)
+db_config.json
+
+# Attachments storage
+attachments/
+question_attachments/
+
+# Temporary files from guide updater script
+*.tmp
+*.backup
+
+# Monorepo integration outputs
+spec_outputs/
+design_outputs/
+ci_workspace/
+
+# Build artifacts (APK files)
+builds/
+
+# Local deploy workspaces
+local_deploys/
+
+# GCP service account keys
+gcloud-sa-key.json
+*-sa-key.json
+*.png
+
+# Dev firewall rule backups (transient, created by scripts/dev_firewall_restrict_80_443.py)
+scripts/.fw_backup_*.json
+conversation_attachments/
+conversation_outputs/
+
+# 연동 매뉴얼(/docs) 스크린샷은 커밋한다 (전역 *.png 무시 예외)
+!docs/integrations/images/*.png
+
+# DB dumps never go in the repository
+*_backup_*.sql
+*.dump

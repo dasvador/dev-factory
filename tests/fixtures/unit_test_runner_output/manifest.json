@@ -1,0 +1,27 @@
+{
+  "2883": {
+    "new_failing_suites": [
+      "src/test/api/patient-detail.test.ts",
+      "src/test/app/ward-setup.test.tsx"
+    ]
+  },
+  "3077": {
+    "new_failing_suites": [
+      "src/test/app/login-page.test.tsx",
+      "src/test/design-tokens.test.ts"
+    ]
+  },
+  "3803": {
+    "new_failing_suites": [
+      "src/test/app/subscription-billing-ui.test.tsx",
+      "src/test/app/subscriptions-detail.test.tsx",
+      "src/test/lib/subscriptionTimeline.test.ts",
+      "src/test/sidebar-depth-hierarchy.test.ts"
+    ]
+  },
+  "3820": {
+    "new_failing_suites": [
+      "src/test/lib/crmTemplate.test.ts"
+    ]
+  }
+}

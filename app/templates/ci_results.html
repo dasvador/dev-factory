@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}CI - Renaissance Factory{% endblock %}
+{% block content %}
+<div class="row mb-3">
+    <div class="col-12 d-flex justify-content-between align-items-center">
+        <h2><i class="bi bi-check2-all me-2"></i>CI 테스트</h2>
+        <div>
+            <button class="btn btn-sm btn-outline-secondary me-2" onclick="loadCIRequests()">
+                <i class="bi bi-arrow-clockwise me-1"></i>새로고침
+            </button>
+            <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#newCIModal">
+                <i class="bi bi-plus-lg me-1"></i>수동 실행
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <h5 class="card-title text-muted">전체</h5>
+                <h2 id="stat-total">0</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-success">
+            <div class="card-body">
+                <h5 class="card-title text-success">성공</h5>
+                <h2 id="stat-completed" class="text-success">0</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-danger">
+            <div class="card-body">
+                <h5 class="card-title text-danger">실패</h5>
+                <h2 id="stat-escalated" class="text-danger">0</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-warning">
+            <div class="card-body">
+                <h5 class="card-title text-warning">진행중</h5>
+                <h2 id="stat-testing" class="text-warning">0</h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- CI Request List -->
+<div class="card">
+    <div class="card-header"><i class="bi bi-list-task me-2"></i>CI 요청 목록</div>
+    <div class="card-body">
+        <div id="ci-list" class="table-responsive">
+            <p class="text-muted text-center">로딩 중...</p>
+        </div>
+    </div>
+</div>
+
+<!-- CI Result Detail Modal -->
+<div class="modal fade" id="ciDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">CI 결과 상세</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="ci-detail-body">
+                <p class="text-muted">로딩 중...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- New CI Request Modal -->
+<div class="modal fade" id="newCIModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">수동 CI 실행</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">프로젝트</label>
+                    <select id="ci-project-select" class="form-select"></select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">커밋 해시</label>
+                    <input type="text" id="ci-commit" class="form-control" placeholder="자동 입력됨 (최신 완료 티켓 커밋)" readonly>
+                    <small class="text-muted">프로젝트 선택 시 최신 완료 티켓의 커밋 해시가 자동으로 입력됩니다.</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-primary" onclick="createCIRequest()">실행</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadCIRequests() {
+    try {
+        const res = await fetch('/api/ci/requests');
+        const requests = await res.json();
+
+        // Stats
+        const total = requests.length;
+        const completed = requests.filter(r => r.status === 'COMPLETED').length;
+        const escalated = requests.filter(r => r.status === 'ESCALATED').length;
+        const testing = requests.filter(r => r.status === 'TESTING').length;
+        document.getElementById('stat-total').textContent = total;
+        document.getElementById('stat-completed').textContent = completed;
+        document.getElementById('stat-escalated').textContent = escalated;
+        document.getElementById('stat-testing').textContent = testing;
+
+        const container = document.getElementById('ci-list');
+        if (requests.length === 0) {
+            container.innerHTML = '<p class="text-muted text-center">CI 요청이 없습니다.</p>';
+            return;
+        }
+
+        container.innerHTML = '<table class="table table-hover"><thead><tr><th>ID</th><th>프로젝트</th><th>상태</th><th>커밋</th><th>생성일</th><th></th></tr></thead><tbody>' +
+            requests.map(r => `<tr>
+                <td>${r.id}</td>
+                <td>${r.project_id}</td>
+                <td><span class="badge bg-${getCIStatusColor(r.status)}">${r.status}</span></td>
+                <td><code>${(r.commit_hash || '').substring(0, 8)}</code></td>
+                <td>${r.created_at ? new Date(r.created_at).toLocaleString('ko-KR') : '-'}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick="showCIDetail(${r.id})"><i class="bi bi-eye"></i></button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteCIRequest(${r.id})"><i class="bi bi-trash"></i></button>
+                </td>
+            </tr>`).join('') + '</tbody></table>';
+    } catch (e) {
+        console.error('Failed to load CI requests:', e);
+    }
+}
+
+function getCIStatusColor(status) {
+    return {PENDING:'secondary', TESTING:'warning', COMPLETED:'success', ESCALATED:'danger'}[status] || 'secondary';
+}
+
+async function showCIDetail(requestId) {
+    try {
+        const res = await fetch(`/api/ci/requests/${requestId}/results`);
+        const results = await res.json();
+        const body = document.getElementById('ci-detail-body');
+
+        if (results.length === 0) {
+            body.innerHTML = '<p class="text-muted">아직 결과가 없습니다.</p>';
+        } else {
+            body.innerHTML = results.map(r => `
+                <div class="card mb-3">
+                    <div class="card-header d-flex justify-content-between">
+                        <span>${r.test_type} 테스트</span>
+                        <span class="badge bg-${getCIStatusColor(r.status)}">${r.status}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <strong>테스트:</strong> ${r.passed_tests}/${r.total_tests} 성공<br>
+                                <strong>실패:</strong> ${r.failed_tests}
+                            </div>
+                            <div class="col-md-4">
+                                <strong>라인 커버리지:</strong> ${r.line_coverage != null ? r.line_coverage + '%' : '-'}<br>
+                                <strong>브랜치 커버리지:</strong> ${r.branch_coverage != null ? r.branch_coverage + '%' : '-'}
+                            </div>
+                            <div class="col-md-4">
+                                <strong>함수 커버리지:</strong> ${r.function_coverage != null ? r.function_coverage + '%' : '-'}
+                            </div>
+                        </div>
+                        ${r.error_message ? `<div class="alert alert-danger mt-2">${r.error_message}</div>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        new bootstrap.Modal(document.getElementById('ciDetailModal')).show();
+    } catch (e) {
+        alert('결과 조회 실패: ' + e.message);
+    }
+}
+
+async function createCIRequest() {
+    const projectId = document.getElementById('ci-project-select').value;
+    const commitHash = document.getElementById('ci-commit').value;
+    if (!projectId) { alert('프로젝트를 선택하세요.'); return; }
+    if (!commitHash) { alert('커밋 해시가 없습니다. 프로젝트를 선택하세요.'); return; }
+
+    try {
+        await fetch('/api/ci/requests', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({project_id: parseInt(projectId), commit_hash: commitHash})
+        });
+        bootstrap.Modal.getInstance(document.getElementById('newCIModal')).hide();
+        loadCIRequests();
+    } catch (e) { alert('CI 요청 생성 실패: ' + e.message); }
+}
+
+async function deleteCIRequest(requestId) {
+    if (!confirm('이 CI 요청을 삭제하시겠습니까?')) return;
+    try {
+        await fetch(`/api/ci/requests/${requestId}`, {method: 'DELETE'});
+        loadCIRequests();
+    } catch (e) { alert('삭제 실패: ' + e.message); }
+}
+
+async function loadProjectsForCI() {
+    try {
+        const res = await fetch('/api/projects/');
+        const projects = await res.json();
+        const select = document.getElementById('ci-project-select');
+        select.innerHTML = '<option value="">프로젝트 선택...</option>' +
+            projects.map(p => `<option value="${p.id}">${p.name} (${p.project_type})</option>`).join('');
+        select.addEventListener('change', async () => {
+            const pid = select.value;
+            const commitInput = document.getElementById('ci-commit');
+            if (!pid) { commitInput.value = ''; return; }
+            try {
+                const ticketRes = await fetch(`/api/tickets?project_id=${pid}&status=completed&page_size=1`);
+                const data = await ticketRes.json();
+                const ticket = data.items && data.items[0];
+                commitInput.value = ticket && ticket.commit_hash ? ticket.commit_hash : '';
+            } catch { commitInput.value = ''; }
+        });
+    } catch (e) {
+        console.error('Failed to load projects:', e);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadCIRequests();
+    loadProjectsForCI();
+});
+</script>
+{% endblock %}

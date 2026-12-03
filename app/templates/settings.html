@@ -1,0 +1,2560 @@
+{% extends "base.html" %}
+
+{% block title %}설정 - Renaissance Factory{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex justify-content-between align-items-center">
+        <h2 class="mb-0"><i class="bi bi-gear me-2"></i>설정</h2>
+        <a href="http://10.0.130.22:8099/_dash" target="_blank" class="btn btn-outline-primary">
+            <i class="bi bi-person-gear me-1"></i>Claude 계정 관리
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <!-- Database Configuration -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center"
+                 style="cursor: pointer;"
+                 data-bs-toggle="collapse"
+                 data-bs-target="#dbConfigCollapse"
+                 aria-expanded="false"
+                 aria-controls="dbConfigCollapse">
+                <span>
+                    <i class="bi bi-chevron-right me-2" id="dbConfigCollapseIcon"></i>
+                    <i class="bi bi-database me-2"></i>데이터베이스 설정
+                </span>
+                <span class="badge bg-secondary" id="db-type-badge">-</span>
+            </div>
+            <div id="dbConfigCollapse" class="collapse">
+                <div class="card-body">
+                    <div class="alert alert-warning mb-3">
+                        <i class="bi bi-exclamation-triangle me-2"></i>
+                        <strong>주의:</strong> 데이터베이스 설정을 변경하면 서버를 재시작해야 합니다.
+                        데이터베이스 유형을 변경하면 기존 데이터에 접근할 수 없습니다.
+                    </div>
+
+                    <!-- MySQL Configuration -->
+                    <div id="mysql-config-section">
+                        <h6 class="border-bottom pb-2 mb-3"><i class="bi bi-cloud-fill me-2"></i>MySQL 설정</h6>
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label">호스트</label>
+                                <input type="text" class="form-control" id="db-remote-host" placeholder="예: database.example.com">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">포트</label>
+                                <input type="number" class="form-control" id="db-remote-port" value="3306">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">데이터베이스명</label>
+                                <input type="text" class="form-control" id="db-remote-database" value="dev_factory">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">사용자명</label>
+                                <input type="text" class="form-control" id="db-remote-username" value="user">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">비밀번호</label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="db-remote-password" placeholder="현재 비밀번호가 유지됩니다 (변경 시에만 입력)">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility()">
+                                        <i class="bi bi-eye" id="password-toggle-icon"></i>
+                                    </button>
+                                </div>
+                                <small class="text-muted" id="db-remote-password-hint">현재: -</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Save Button -->
+                    <div class="d-flex justify-content-end mt-4 gap-2">
+                        <button class="btn btn-primary" onclick="saveDbConfig()">
+                            <i class="bi bi-save me-1"></i>설정 저장
+                        </button>
+                        <button class="btn btn-warning" onclick="restartServer()" id="restart-btn" style="display: none;">
+                            <i class="bi bi-arrow-clockwise me-1"></i>서버 재시작
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Projects Management -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center"
+                 style="cursor: pointer;"
+                 data-bs-toggle="collapse"
+                 data-bs-target="#projectsCollapse"
+                 aria-expanded="false"
+                 aria-controls="projectsCollapse">
+                <span>
+                    <i class="bi bi-chevron-right me-2" id="projectsCollapseIcon"></i>
+                    <i class="bi bi-folder-fill me-2"></i>프로젝트 관리
+                </span>
+                <button class="btn btn-sm btn-primary" onclick="event.stopPropagation(); showAddProjectModal();">
+                    <i class="bi bi-plus-circle me-1"></i>프로젝트 추가
+                </button>
+            </div>
+            <div id="projectsCollapse" class="collapse">
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>이름</th>
+                                    <th>타입</th>
+                                    <th>연결된 프로젝트</th>
+                                    <th>레파지토리 URL</th>
+                                    <th>브랜치</th>
+                                    <th>활성화</th>
+                                    <th>작업</th>
+                                </tr>
+                            </thead>
+                            <tbody id="projects-table-body">
+                                <tr>
+                                    <td colspan="7" class="text-center">로딩중...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- API Catalog -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center"
+                 style="cursor: pointer;"
+                 data-bs-toggle="collapse"
+                 data-bs-target="#apiCatalogCollapse"
+                 aria-expanded="false"
+                 aria-controls="apiCatalogCollapse">
+                <span>
+                    <i class="bi bi-chevron-right me-2" id="apiCatalogCollapseIcon"></i>
+                    <i class="bi bi-plug me-2"></i>API 카탈로그
+                </span>
+                <button class="btn btn-sm btn-primary" onclick="event.stopPropagation(); showAddCatalogModal();">
+                    <i class="bi bi-plus-circle me-1"></i>API 추가
+                </button>
+            </div>
+            <div id="apiCatalogCollapse" class="collapse">
+                <div class="card-body">
+                    <p class="text-muted mb-3">외부 연동 API 서비스를 관리합니다. 카탈로그에 API 키가 없는 서비스는 사용 시 직접 키를 입력해야 합니다.</p>
+                    <!-- 검색 -->
+                    <div class="input-group mb-3">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" id="catalog-search-input"
+                               placeholder="서비스명 검색..." oninput="filterApiCatalogs(this.value)">
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>서비스명</th>
+                                    <th>설명</th>
+                                    <th>Base URL</th>
+                                    <th>인증</th>
+                                    <th>API 키</th>
+                                    <th>사용</th>
+                                    <th>활성화</th>
+                                    <th>작업</th>
+                                </tr>
+                            </thead>
+                            <tbody id="api-catalog-table-body">
+                                <tr>
+                                    <td colspan="8" class="text-center">로딩중...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add/Edit API Catalog Modal -->
+        <div class="modal fade" id="catalogModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="catalogModalTitle">API 카탈로그 추가</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" id="catalog-edit-id">
+                        <div class="mb-3">
+                            <label class="form-label">서비스명 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="catalog-service-name" placeholder="예: OpenAI, Stripe, Slack">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">설명</label>
+                            <input type="text" class="form-control" id="catalog-description" placeholder="서비스 설명">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Base URL</label>
+                            <input type="text" class="form-control" id="catalog-base-url" placeholder="예: https://api.openai.com">
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <label class="form-label">인증 방식</label>
+                                <select class="form-select" id="catalog-auth-type" onchange="toggleOAuthFields()">
+                                    <option value="">선택 안함</option>
+                                    <option value="bearer">Bearer Token</option>
+                                    <option value="api_key">API Key (Header)</option>
+                                    <option value="basic">Basic Auth</option>
+                                    <option value="oauth">OAuth 2.0</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">문서 URL</label>
+                                <input type="text" class="form-control" id="catalog-docs-url" placeholder="예: https://docs.api.com">
+                            </div>
+                        </div>
+                        <div class="mb-3" id="catalog-api-key-group">
+                            <label class="form-label">API 키</label>
+                            <div class="input-group">
+                                <input type="password" class="form-control" id="catalog-api-key" placeholder="비워두면 사용 시 직접 입력">
+                                <button class="btn btn-outline-secondary" type="button" onclick="toggleCatalogKeyVisibility()">
+                                    <i class="bi bi-eye" id="catalog-key-toggle-icon"></i>
+                                </button>
+                            </div>
+                            <small class="text-muted">카탈로그 기본 키입니다. 비워두면 사용자가 직접 키를 입력해야 합니다.</small>
+                        </div>
+                        <!-- OAuth Fields (shown when auth_type is oauth) -->
+                        <div id="catalog-oauth-fields" style="display:none;">
+                            <div class="mb-3">
+                                <label class="form-label">Client ID <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="catalog-client-id" placeholder="OAuth Client ID">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="toggleFieldVisibility('catalog-client-id', 'catalog-client-id-toggle-icon')">
+                                        <i class="bi bi-eye" id="catalog-client-id-toggle-icon"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Client Secret <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="catalog-client-secret" placeholder="OAuth Client Secret">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="toggleFieldVisibility('catalog-client-secret', 'catalog-client-secret-toggle-icon')">
+                                        <i class="bi bi-eye" id="catalog-client-secret-toggle-icon"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">헤더 템플릿 <small class="text-muted">(JSON)</small></label>
+                            <textarea class="form-control" id="catalog-headers-template" rows="2"
+                                      placeholder='예: {"Authorization": "Bearer {{api_key}}", "Content-Type": "application/json"}'></textarea>
+                            <small class="text-muted">API 요청 시 사용할 헤더 템플릿입니다. <code>{{api_key}}</code>는 실제 키로 치환됩니다.</small>
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="catalog-is-active" checked>
+                            <label class="form-check-label" for="catalog-is-active">활성화</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                        <button type="button" class="btn btn-primary" onclick="saveCatalog()">저장</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- API Key Input Modal (사용자 직접 입력) -->
+        <div class="modal fade" id="userApiKeyModal" tabindex="-1">
+            <div class="modal-dialog modal-sm">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="bi bi-key me-2"></i>API 키 입력</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted mb-2" id="userApiKeyServiceName">-</p>
+                        <input type="password" class="form-control" id="user-api-key-input" placeholder="사용할 API 키를 입력하세요">
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                        <button type="button" class="btn btn-primary" onclick="confirmUserApiKey()">확인</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin Section -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <i class="bi bi-pause-circle me-2"></i>실행기 잠금
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">백그라운드 프로세스 실행 제어</p>
+
+                        <div class="mb-3">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="lock-ticket-executor" onchange="toggleLock('ticket_executor')">
+                                <label class="form-check-label" for="lock-ticket-executor">
+                                    <strong>티켓 실행기</strong>
+                                    <small class="text-muted d-block">대기 중인 티켓을 처리하고 실행합니다</small>
+                                </label>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <i class="bi bi-terminal me-2"></i>수동 실행
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">실행기를 수동으로 트리거합니다</p>
+                        <div class="btn-group" role="group">
+                            <button class="btn btn-outline-primary" onclick="triggerExecutor('ticket')">
+                                <i class="bi bi-play-fill me-1"></i>티켓 실행기
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <i class="bi bi-gear me-2"></i>티켓 실행기 설정
+                    </div>
+                    <div class="card-body py-2">
+                        <div class="row align-items-center py-1">
+                            <div class="col-5">
+                                <span class="small"><i class="bi bi-layers me-1"></i>최대 동시 실행 수</span>
+                                <small class="text-muted ms-1" id="max-executors-display">-</small>
+                            </div>
+                            <div class="col-7">
+                                <div class="input-group input-group-sm">
+                                    <input type="number" class="form-control" id="max-executors" min="1" placeholder="최대">
+                                    <span class="input-group-text">개</span>
+                                    <button class="btn btn-outline-primary" onclick="updateMaxExecutors()">
+                                        <i class="bi bi-check"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row align-items-center py-1">
+                            <div class="col-5">
+                                <span class="small"><i class="bi bi-hourglass-split me-1"></i>AI 타임아웃</span>
+                                <small class="text-muted ms-1" id="ai-timeout-display">-</small>
+                            </div>
+                            <div class="col-7">
+                                <div class="input-group input-group-sm">
+                                    <input type="number" class="form-control" id="ai-timeout" min="60" placeholder="초">
+                                    <span class="input-group-text">초</span>
+                                    <button class="btn btn-outline-primary" onclick="updateAiTimeout()">
+                                        <i class="bi bi-check"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <i class="bi bi-robot me-2"></i>L5 자율 진화 시스템
+                    </div>
+                    <div class="card-body py-2">
+                        <div class="row align-items-center py-1">
+                            <div class="col-5">
+                                <span class="small"><i class="bi bi-folder me-1"></i>대상 프로젝트</span>
+                            </div>
+                            <div class="col-7">
+                                <span class="small" id="l5-evolution-project">-</span>
+                                <div class="text-muted" style="font-size: 0.75rem;">
+                                    서버 환경 변수 <code>FACTORY_PROJECT_ID</code> 로 정합니다. 이 프로젝트의 티켓은
+                                    실행 중인 브랜치에 푸시하지 않고 PR 로만 올라갑니다.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row align-items-center py-1">
+                            <div class="col-5">
+                                <span class="small"><i class="bi bi-toggles me-1"></i>Immune System</span>
+                            </div>
+                            <div class="col-7">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="l5-immune-toggle" onchange="updateL5Settings()">
+                                    <label class="form-check-label small" id="l5-immune-status" for="l5-immune-toggle">OFF</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row align-items-center py-1">
+                            <div class="col-5">
+                                <span class="small"><i class="bi bi-clock me-1"></i>모니터링 간격</span>
+                                <small class="text-muted ms-1" id="l5-interval-display">-</small>
+                            </div>
+                            <div class="col-7">
+                                <div class="input-group input-group-sm">
+                                    <input type="number" class="form-control" id="l5-interval" min="5" placeholder="분">
+                                    <span class="input-group-text">분</span>
+                                    <button class="btn btn-outline-primary" onclick="updateL5Interval()">
+                                        <i class="bi bi-check"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <i class="bi bi-clock-history me-2"></i>스케줄러 상태
+                    </div>
+                    <div class="card-body" id="scheduler-info">
+                        로딩중...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Prod 장애 알림 (텔레그램) -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center"
+                 style="cursor: pointer;"
+                 data-bs-toggle="collapse"
+                 data-bs-target="#prodHealthAlertCollapse"
+                 aria-expanded="false"
+                 aria-controls="prodHealthAlertCollapse">
+                <span>
+                    <i class="bi bi-chevron-right me-2" id="prodHealthAlertCollapseIcon"></i>
+                    <i class="bi bi-telegram me-2"></i>prod 장애 알림 (텔레그램)
+                </span>
+                <span class="badge bg-secondary" id="prod-health-status-badge">-</span>
+            </div>
+            <div id="prodHealthAlertCollapse" class="collapse">
+                <div class="card-body">
+                    <p class="text-muted">
+                        <small>
+                            <i class="bi bi-info-circle me-1"></i>
+                            팩토리가 1분마다 각 프로젝트의 prod 앱에 접속해보고, <strong>2회 연속 실패</strong>하면
+                            텔레그램 <strong>FACTORY_All</strong> 방으로 알립니다. 복구되면 다운타임과 함께 1통 더 보냅니다.
+                            상태가 바뀔 때만 보내므로 평소에는 아무 메시지도 오지 않습니다.
+                        </small>
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label mb-1"><small class="text-muted">현재 감시 중인 프로젝트</small></label>
+                        <div id="prod-health-targets" class="small">-</div>
+                        <small class="text-muted">
+                            켜고 끄는 것은 <strong>프로젝트 편집 → prod 장애 알림</strong>에서 합니다(기본 꺼짐).
+                            prod 배포가 없는 프로젝트는 켜도 대상에서 빠집니다.
+                        </small>
+                    </div>
+                    <div id="prod-health-telegram-warning" class="alert alert-warning py-2 d-none">
+                        <small>
+                            <i class="bi bi-exclamation-triangle me-1"></i>
+                            텔레그램 봇 토큰을 찾지 못했습니다. 이 상태에서는 장애가 나도 알림이 가지 않습니다.
+                        </small>
+                    </div>
+                    <button class="btn btn-outline-primary btn-sm" onclick="sendProdHealthTestAlert()">
+                        <i class="bi bi-send me-1"></i>테스트 알림 보내기
+                    </button>
+                    <small class="text-muted ms-2">장애를 기다리지 않고 배선을 확인합니다.</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notification Email Settings -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center"
+                 style="cursor: pointer;"
+                 data-bs-toggle="collapse"
+                 data-bs-target="#notificationEmailCollapse"
+                 aria-expanded="false"
+                 aria-controls="notificationEmailCollapse">
+                <span>
+                    <i class="bi bi-chevron-right me-2" id="notificationEmailCollapseIcon"></i>
+                    <i class="bi bi-envelope me-2"></i>이메일 알림 설정
+                </span>
+                <span class="badge bg-info" id="notification-email-count">-</span>
+            </div>
+            <div id="notificationEmailCollapse" class="collapse">
+                <div class="card-body">
+                    <p class="text-muted">
+                        <small>
+                            <i class="bi bi-info-circle me-1"></i>
+                            티켓 처리가 실패(FAILED)했을 때 등록된 이메일 주소로 알림이 발송됩니다.
+                        </small>
+                    </p>
+                    <div class="input-group mb-3">
+                        <input type="email" class="form-control" id="new-notification-email" placeholder="이메일 주소 입력">
+                        <button class="btn btn-primary" onclick="addNotificationEmail()">
+                            <i class="bi bi-plus-circle me-1"></i>추가
+                        </button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover">
+                            <thead>
+                                <tr>
+                                    <th>이메일</th>
+                                    <th style="width: 100px;">활성화</th>
+                                    <th style="width: 80px;">작업</th>
+                                </tr>
+                            </thead>
+                            <tbody id="notification-email-table-body">
+                                <tr>
+                                    <td colspan="3" class="text-center">로딩중...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Guide Update History -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>
+                    <i class="bi bi-clock-history me-2"></i>가이드 자동 업데이트 히스토리
+                </span>
+                <span class="badge bg-info" id="guide-history-count">-</span>
+            </div>
+            <div>
+                <div class="card-body">
+                    <p class="text-muted">
+                        <small>
+                            <i class="bi bi-info-circle me-1"></i>
+                            버그 티켓 분석을 통해 자동으로 업데이트된 프롬프트 템플릿의 히스토리입니다.
+                        </small>
+                    </p>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover">
+                            <thead>
+                                <tr>
+                                    <th style="width: 15%;">업데이트 일자</th>
+                                    <th style="width: 60%;">업데이트 내용</th>
+                                    <th style="width: 25%;">수정된 파일</th>
+                                </tr>
+                            </thead>
+                            <tbody id="guide-history-table-body">
+                                <tr>
+                                    <td colspan="3" class="text-center">로딩중...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+
+// Database Configuration Functions
+async function loadDbConfig() {
+    try {
+        const response = await fetch('/api/admin/db-config');
+        const config = await response.json();
+
+        // Update badge (always MySQL)
+        const badge = document.getElementById('db-type-badge');
+        badge.textContent = 'MySQL';
+        badge.className = 'badge bg-success';
+
+        // Fill MySQL config
+        document.getElementById('db-remote-host').value = config.host || '';
+        document.getElementById('db-remote-port').value = config.port || 3306;
+        document.getElementById('db-remote-database').value = config.database || 'dev_factory';
+        document.getElementById('db-remote-username').value = config.username || 'root';
+        document.getElementById('db-remote-password-hint').textContent = config.password_masked ? `현재: ${config.password_masked}` : '현재: (설정되지 않음)';
+    } catch (error) {
+        console.error('Error loading DB config:', error);
+        showToast('데이터베이스 설정 로드 실패', 'danger');
+    }
+}
+
+
+function togglePasswordVisibility() {
+    const passwordInput = document.getElementById('db-remote-password');
+    const icon = document.getElementById('password-toggle-icon');
+    if (passwordInput.type === 'password') {
+        passwordInput.type = 'text';
+        icon.classList.remove('bi-eye');
+        icon.classList.add('bi-eye-slash');
+    } else {
+        passwordInput.type = 'password';
+        icon.classList.remove('bi-eye-slash');
+        icon.classList.add('bi-eye');
+    }
+}
+
+async function saveDbConfig() {
+    const password = document.getElementById('db-remote-password').value;
+
+    const config = {
+        host: document.getElementById('db-remote-host').value.trim(),
+        port: parseInt(document.getElementById('db-remote-port').value) || 3306,
+        database: document.getElementById('db-remote-database').value.trim(),
+        username: document.getElementById('db-remote-username').value.trim()
+    };
+
+    // Only include password if user entered a new one
+    if (password) {
+        config.password = password;
+    }
+
+    // Validate required fields
+    if (!config.host) {
+        showToast('MySQL 호스트를 입력하세요', 'warning');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/admin/db-config', {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(config)
+        });
+
+        const result = await response.json();
+
+        if (response.ok) {
+            showToast(result.message, 'success');
+            // Show restart button
+            document.getElementById('restart-btn').style.display = 'inline-block';
+            // Reload config to update display
+            loadDbConfig();
+        } else {
+            showToast(result.detail || '설정 저장 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error saving DB config:', error);
+        showToast('설정 저장 중 오류 발생', 'danger');
+    }
+}
+
+async function restartServer() {
+    if (!confirm('서버를 재시작하시겠습니까?\n\n재시작하면 현재 페이지의 연결이 끊어집니다.\n잠시 후 페이지를 새로고침하세요.')) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/admin/restart-server', {
+            method: 'POST'
+        });
+
+        const result = await response.json();
+        showToast(result.message, result.error ? 'warning' : 'info');
+
+        if (!result.error) {
+            // Show countdown
+            let countdown = 5;
+            const countdownInterval = setInterval(() => {
+                countdown--;
+                if (countdown <= 0) {
+                    clearInterval(countdownInterval);
+                    showToast('페이지를 새로고침합니다...', 'info');
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast(`${countdown}초 후 새로고침...`, 'info');
+                }
+            }, 1000);
+        }
+    } catch (error) {
+        console.error('Error restarting server:', error);
+        showToast('서버 재시작 요청 중 연결이 끊어졌습니다. 잠시 후 페이지를 새로고침하세요.', 'warning');
+    }
+}
+
+function showToast(message, type = 'info') {
+    // Create toast container if it doesn't exist
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'position-fixed top-0 end-0 p-3';
+        container.style.zIndex = '1100';
+        document.body.appendChild(container);
+    }
+
+    const toastId = 'toast-' + Date.now();
+    const toastHtml = `
+        <div id="${toastId}" class="toast align-items-center text-bg-${type} border-0" role="alert">
+            <div class="d-flex">
+                <div class="toast-body">${message}</div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            </div>
+        </div>
+    `;
+    container.insertAdjacentHTML('beforeend', toastHtml);
+
+    const toastEl = document.getElementById(toastId);
+    const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
+    toast.show();
+
+    toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+}
+
+// Project Management Functions
+async function loadProjects() {
+    try {
+        const response = await fetch('/api/projects/');
+        const projects = await response.json();
+        renderProjectsTable(projects);
+    } catch (error) {
+        console.error('Error loading projects:', error);
+        showToast('프로젝트 로드 실패', 'danger');
+    }
+}
+
+function renderProjectsTable(projects) {
+    const tbody = document.getElementById('projects-table-body');
+    if (projects.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center">프로젝트가 없습니다</td></tr>';
+        return;
+    }
+
+    // Build project lookup map
+    const projectMap = {};
+    projects.forEach(p => projectMap[p.id] = p);
+
+    tbody.innerHTML = projects.map(p => {
+        let connectedProjectDisplay = '<span class="text-muted">-</span>';
+        if (p.connected_project_id && projectMap[p.connected_project_id]) {
+            const connectedProject = projectMap[p.connected_project_id];
+            const connectedTypeBadge = connectedProject.project_type === 'api'
+                ? '<span class="badge bg-secondary">API</span>'
+                : (connectedProject.stack === 'ts_spa_api'
+                    ? '<span class="badge bg-info">SPA+API</span>'
+                    : `<span class="badge bg-success">${(connectedProject.project_type || '').toUpperCase()}</span>`);
+            connectedProjectDisplay = `
+                <div class="d-flex align-items-center gap-1">
+                    ${connectedTypeBadge}
+                    <small>${connectedProject.name} (#${connectedProject.id})</small>
+                </div>
+            `;
+        }
+
+        const adminBadge = p.db_source_project_id
+            ? ` <span class="badge bg-dark" title="프로젝트 #${p.db_source_project_id}의 어드민 (DB 참조)">🛡 ADMIN → #${p.db_source_project_id}</span>`
+            : '';
+
+        return `
+        <tr>
+            <td>${p.name} (#${p.id})${adminBadge}</td>
+            <td><span class="badge bg-${p.project_type === 'web' ? 'info' : (p.project_type === 'mobile' ? 'success' : 'secondary')}">${p.project_type.toUpperCase()}</span>${p.stack === 'ts_spa_api' ? ' <span class="badge bg-light text-dark">SPA+API</span>' : (p.stack === 'ts_api' ? ' <span class="badge bg-light text-dark">TS API</span>' : (p.stack === 'py_api' ? ' <span class="badge bg-light text-dark">PY API</span>' : ''))}</td>
+            <td>${connectedProjectDisplay}</td>
+            <td><small>${p.repository_url}</small></td>
+            <td>${p.repository_branch || '-'}</td>
+            <td>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="toggle-project-${p.id}"
+                           ${p.is_active ? 'checked' : ''}
+                           onchange="toggleProjectActiveFromCheckbox(${p.id})">
+                </div>
+            </td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary" onclick="editProject(${p.id})" title="편집"><i class="bi bi-pencil"></i></button>
+                ${p.project_type === 'web' ? `<button class="btn btn-sm btn-outline-warning" onclick="runFullBrowserTest(${p.id}, '${p.name.replace(/'/g, "\\'")}')" title="전체 검수 실행 — dev 환경 (15~25분 소요)"><i class="bi bi-bug"></i></button>` : ''}
+                ${p.project_type !== 'api' ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteProject(${p.id})" title="삭제"><i class="bi bi-trash"></i></button>` : ''}
+            </td>
+        </tr>
+        `;
+    }).join('');
+
+}
+
+async function toggleProjectActiveFromCheckbox(id) {
+    const checkbox = document.getElementById(`toggle-project-${id}`);
+    if (!checkbox) return;
+
+    const newActiveState = checkbox.checked;
+    const action = newActiveState ? '활성화' : '비활성화';
+
+    try {
+        const response = await fetch(`/api/projects/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                is_active: newActiveState
+            })
+        });
+
+        if (response.ok) {
+            showToast(`프로젝트가 ${action}되었습니다`, 'success');
+        } else {
+            const error = await response.json();
+            showToast(error.detail || `프로젝트 ${action} 실패`, 'danger');
+            // Revert checkbox state on error
+            checkbox.checked = !newActiveState;
+        }
+    } catch (error) {
+        console.error('Error toggling project:', error);
+        showToast(`프로젝트 ${action} 중 오류 발생`, 'danger');
+        // Revert checkbox state on error
+        checkbox.checked = !newActiveState;
+    }
+}
+
+async function runFullBrowserTest(projectId, projectName) {
+    if (!confirm(`'${projectName}' 전체 검수 실행\n\n⚠️ 대상 환경: DEV (prod 아님)\n현재 dev에 deploy된 버전에 대해 앱 전체를 검수합니다.\n15~25분 소요될 수 있습니다.\n\n계속하시겠습니까?`)) {
+        return;
+    }
+    try {
+        const response = await fetch(`/api/admin/projects/${projectId}/run-full-browser-test`, {
+            method: 'POST',
+        });
+        if (response.ok) {
+            showToast(`'${projectName}' 전체 검수 시작됨. 로그에서 진행 상황을 확인하세요.`, 'success');
+        } else {
+            const error = await response.json();
+            showToast(error.detail || '전체 검수 시작 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error starting full browser test:', error);
+        showToast('전체 검수 시작 중 오류 발생', 'danger');
+    }
+}
+
+function showAddProjectModal() {
+    const modalHtml = `
+        <div class="modal fade" id="projectModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">프로젝트 추가</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">프로젝트 이름 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="project-name" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">타입 <span class="text-danger">*</span></label>
+                            <select class="form-select" id="project-type" required onchange="toggleDbSourceVisibility(); syncStackOptions()">
+                                <option value="web">Web</option>
+                                <option value="mobile">Mobile</option>
+                                <option value="api">API</option>
+                            </select>
+                        </div>
+                        <div class="mb-3" id="stack-wrapper">
+                            <label class="form-label">구성</label>
+                            <select class="form-select" id="project-stack" onchange="syncStackOptions()">
+                                <option value="nextjs">웹앱 (Next.js)</option>
+                                <option value="ts_spa_api">SPA + API (TypeScript)</option>
+                            </select>
+                            <div class="form-check mt-2" id="no-web-wrapper">
+                                <input class="form-check-input" type="checkbox" id="project-no-web" onchange="syncStackOptions()">
+                                <label class="form-check-label" for="project-no-web">웹 화면 제외 (API만 — Flutter 앱의 백엔드 등)</label>
+                            </div>
+                            <div class="mt-2" id="api-lang-wrapper">
+                                <label class="form-label small mb-1">API 언어</label>
+                                <select class="form-select form-select-sm" id="project-api-lang" onchange="syncStackOptions()">
+                                    <option value="ts">TypeScript (Fastify)</option>
+                                    <option value="py">Python (FastAPI)</option>
+                                </select>
+                            </div>
+                            <small class="text-muted" id="stack-hint"></small>
+                        </div>
+                        <div class="mb-3" id="db-source-wrapper">
+                            <label class="form-label">🛡 DB 참조 대상 (어드민)</label>
+                            <select class="form-select" id="project-db-source">
+                                <option value="0">일반 앱 (참조 안 함)</option>
+                            </select>
+                            <small class="text-muted">선택하면 이 프로젝트는 <b>해당 프로젝트의 어드민</b>으로 생성됩니다 — rc까지만 배포(prod 차단), 자기 DB + 대상 DB(<code>SOURCE_DB</code>) 동시 연결.</small>
+                        </div>
+                        <div class="mb-3">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="project-auto-generate" onchange="syncStackOptions()" checked>
+                                <label class="form-check-label" for="project-auto-generate">
+                                    <strong>자동 생성</strong>
+                                    <small class="text-muted d-block">템플릿 레파지토리에서 새 브랜치를 자동으로 생성합니다</small>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">레파지토리 URL <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="project-repo-url" required onchange="loadBranchesForAdd()">
+                            <small class="text-muted" id="repo-url-hint">입력 후 엔터를 누르면 브랜치 목록이 로드됩니다</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">브랜치 <span class="text-danger">*</span></label>
+                            <select class="form-select" id="project-branch" required disabled>
+                                <option value="">레파지토리 URL을 먼저 입력하세요</option>
+                            </select>
+                            <small class="text-muted">실제 레파지토리에서 조회한 브랜치 목록</small>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                        <button type="button" class="btn btn-primary" onclick="saveProject()">저장</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    // Remove existing modal if any
+    const existing = document.getElementById('projectModal');
+    if (existing) existing.remove();
+
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+    const modal = new bootstrap.Modal(document.getElementById('projectModal'));
+
+    // Initialize auto-generate toggle after modal is shown
+    document.getElementById('projectModal').addEventListener('shown.bs.modal', function () {
+        toggleAutoGenerate();
+        populateAddDbSource();
+        toggleDbSourceVisibility();
+        syncStackOptions();
+    }, { once: true });
+
+    modal.show();
+}
+
+// admin: '추가' 모달의 DB 참조 대상 옵션 채우기 (자기 자신은 신규라 없음, 다른 어드민 제외)
+async function populateAddDbSource() {
+    const sel = document.getElementById('project-db-source');
+    if (!sel) return;
+    try {
+        const response = await fetch('/api/projects/?is_active=true');
+        const projects = await response.json();
+        const opts = (projects || [])
+            .filter(p => !p.db_source_project_id)
+            .map(p => `<option value="${p.id}">${p.name} (#${p.id})</option>`)
+            .join('');
+        sel.innerHTML = '<option value="0">일반 앱 (참조 안 함)</option>' + opts;
+    } catch (e) {
+        console.error('Error loading db-source candidates:', e);
+    }
+}
+
+// DB 참조 대상은 web 타입에서만 의미 있음 → 타입에 따라 표시/숨김
+function toggleDbSourceVisibility() {
+    const typeEl = document.getElementById('project-type');
+    const wrapper = document.getElementById('db-source-wrapper');
+    if (!typeEl || !wrapper) return;
+    wrapper.style.display = typeEl.value === 'web' ? '' : 'none';
+    if (typeEl.value !== 'web') {
+        const sel = document.getElementById('project-db-source');
+        if (sel) sel.value = '0';
+    }
+}
+
+// 새로 만들 때의 구성(app/core/stacks.py): 웹앱(Next.js) / SPA + API, 그리고 SPA + API 에서
+// "웹 화면 제외" = API만. 타입 api 로 새로 만들면 API만 하나뿐이다. mobile 은 고르지 않는다.
+function selectedStack() {
+    const type = document.getElementById('project-type').value;
+    if (type === 'mobile') return null;
+    const stack = document.getElementById('project-stack').value;
+    const noWeb = document.getElementById('project-no-web').checked;
+    if (stack === 'ts_spa_api' && noWeb) {
+        // API만: the language picks the template (app/core/stacks.py — ts_api / py_api)
+        return document.getElementById('project-api-lang').value === 'py' ? 'py_api' : 'ts_api';
+    }
+    return stack;
+}
+
+function syncStackOptions() {
+    const wrapper = document.getElementById('stack-wrapper');
+    if (!wrapper) return;
+    const type = document.getElementById('project-type').value;
+    const autoGenerate = document.getElementById('project-auto-generate').checked;
+    const stackSel = document.getElementById('project-stack');
+    const noWeb = document.getElementById('project-no-web');
+    wrapper.style.display = autoGenerate && type !== 'mobile' ? '' : 'none';
+    if (type === 'api') {            // API만 = SPA + API 에서 웹 화면 제외
+        stackSel.value = 'ts_spa_api';
+        noWeb.checked = true;
+        noWeb.dataset.forced = '1';
+    } else if (noWeb.dataset.forced) {
+        // the api type forced it on — going back to web must not leave an API-only choice behind
+        noWeb.checked = false;
+        delete noWeb.dataset.forced;
+    }
+    stackSel.disabled = type === 'api';
+    noWeb.disabled = type === 'api';
+    document.getElementById('no-web-wrapper').style.display = stackSel.value === 'ts_spa_api' ? '' : 'none';
+    if (stackSel.value !== 'ts_spa_api') noWeb.checked = false;
+    // a language only for API만 (SPA + API is TypeScript)
+    document.getElementById('api-lang-wrapper').style.display = noWeb.checked ? '' : 'none';
+    if (!noWeb.checked) document.getElementById('project-api-lang').value = 'ts';
+    const hints = {
+        nextjs: 'Next.js 풀스택 — 화면과 API 가 한 앱',
+        ts_spa_api: 'api/ (Fastify) + web/ (Vite React) — 배포는 한 프로세스',
+        ts_api: 'api/ (Fastify) 만 — 모바일 앱 등에 연결',
+        py_api: 'FastAPI 만 — 모바일 앱 등에 연결 (CI·배포는 호스트의 프로젝트 전용 venv)',
+    };
+    const s = selectedStack();
+    document.getElementById('stack-hint').textContent = s ? hints[s] : '';
+    toggleAutoGenerate();   // the template URL follows the stack
+}
+
+async function toggleAutoGenerate() {
+    const autoGenerate = document.getElementById('project-auto-generate').checked;
+    const repoUrlInput = document.getElementById('project-repo-url');
+    const branchSelect = document.getElementById('project-branch');
+    const repoUrlHint = document.getElementById('repo-url-hint');
+
+    if (autoGenerate) {
+        // Auto-generate mode: load template info and disable manual input
+        try {
+            const stack = typeof selectedStack === 'function' ? selectedStack() : null;
+            const response = await fetch('/api/projects/template-info' + (stack ? `?stack=${stack}` : ''));
+            const templateInfo = await response.json();
+
+            repoUrlInput.value = templateInfo.repository_url;
+            repoUrlInput.disabled = true;
+            branchSelect.innerHTML = '<option value="auto">프로젝트 생성 시 자동 생성됨 (project_ID)</option>';
+            branchSelect.disabled = true;
+            repoUrlHint.textContent = '템플릿 레파지토리 (자동 설정)';
+        } catch (error) {
+            console.error('Error loading template info:', error);
+            showToast('템플릿 정보 로드 실패', 'danger');
+            document.getElementById('project-auto-generate').checked = false;
+        }
+    } else {
+        // Manual mode: enable manual input
+        repoUrlInput.value = '';
+        repoUrlInput.disabled = false;
+        branchSelect.innerHTML = '<option value="">레파지토리 URL을 먼저 입력하세요</option>';
+        branchSelect.disabled = true;
+        repoUrlHint.textContent = '입력 후 엔터를 누르면 브랜치 목록이 로드됩니다';
+    }
+}
+
+async function loadBranchesForAdd() {
+    const url = document.getElementById('project-repo-url').value.trim();
+    const branchSelect = document.getElementById('project-branch');
+    const autoGenerate = document.getElementById('project-auto-generate').checked;
+
+    // Skip loading branches in auto-generate mode
+    if (autoGenerate) {
+        return;
+    }
+
+    if (!url) {
+        branchSelect.innerHTML = '<option value="">레파지토리 URL을 먼저 입력하세요</option>';
+        branchSelect.disabled = true;
+        return;
+    }
+
+    branchSelect.innerHTML = '<option value="">브랜치 로딩 중...</option>';
+    branchSelect.disabled = true;
+
+    try {
+        const response = await fetch('/api/projects/list-branches', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({repo_url: url})
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            const branches = data.branches || [];
+
+            if (branches.length === 0) {
+                branchSelect.innerHTML = '<option value="">브랜치를 찾을 수 없습니다</option>';
+                branchSelect.disabled = true;
+            } else {
+                branchSelect.innerHTML = branches.map(branch =>
+                    `<option value="${branch}">${branch}</option>`
+                ).join('');
+                branchSelect.disabled = false;
+            }
+        } else {
+            const error = await response.json();
+            branchSelect.innerHTML = `<option value="">오류: ${error.detail}</option>`;
+            branchSelect.disabled = true;
+            showToast('브랜치 목록 로드 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error loading branches:', error);
+        branchSelect.innerHTML = '<option value="">브랜치 로드 중 오류 발생</option>';
+        branchSelect.disabled = true;
+        showToast('브랜치 목록 로드 중 오류 발생', 'danger');
+    }
+}
+
+async function saveProject() {
+    const name = document.getElementById('project-name').value.trim();
+    const type = document.getElementById('project-type').value;
+    const autoGenerate = document.getElementById('project-auto-generate').checked;
+    const url = document.getElementById('project-repo-url').value.trim();
+    const branch = document.getElementById('project-branch').value;
+
+    if (!name || !type) {
+        showToast('프로젝트 이름과 타입은 필수입니다', 'warning');
+        return;
+    }
+
+    if (!autoGenerate && (!url || !branch)) {
+        showToast('레파지토리 URL과 브랜치를 입력하세요', 'warning');
+        return;
+    }
+
+    try {
+        const formData = new FormData();
+        formData.append('name', name);
+        formData.append('project_type', type);
+        formData.append('is_active', 'true');
+        formData.append('display_order', '0');
+
+        // admin: web 프로젝트에서 DB 참조 대상 선택 시 어드민으로 생성
+        if (type === 'web') {
+            const dbSourceEl = document.getElementById('project-db-source');
+            const dbSourceId = dbSourceEl ? parseInt(dbSourceEl.value) : 0;
+            if (dbSourceId > 0) formData.append('db_source_project_id', String(dbSourceId));
+        }
+        formData.append('auto_generate', autoGenerate ? 'true' : 'false');
+        if (autoGenerate && type !== 'mobile') {
+            const stack = selectedStack();
+            formData.append('stack', stack === 'ts_api' ? 'ts_spa_api' : stack);
+            formData.append('web_screens', stack === 'ts_api' || stack === 'py_api' ? 'false' : 'true');
+        }
+
+        // Add repository details for manual mode
+        if (!autoGenerate) {
+            formData.append('repository_url', url);
+            formData.append('repository_branch', branch);
+        } else {
+            // For auto-generate mode, use template repository URL
+            formData.append('repository_url', url);  // Already set from template
+            // Don't append repository_branch for auto-generate mode
+        }
+
+        const response = await fetch('/api/projects/', {
+            method: 'POST',
+            body: formData
+        });
+
+        if (response.ok) {
+            showToast(autoGenerate ? '프로젝트와 브랜치가 생성되었습니다' : '프로젝트가 추가되었습니다', 'success');
+            bootstrap.Modal.getInstance(document.getElementById('projectModal')).hide();
+            loadProjects();
+        } else {
+            const error = await response.json();
+            showToast(error.detail || '프로젝트 추가 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error saving project:', error);
+        showToast('프로젝트 추가 중 오류 발생', 'danger');
+    }
+}
+
+async function editProject(id) {
+    try {
+        const response = await fetch(`/api/projects/${id}`);
+        if (!response.ok) {
+            throw new Error('프로젝트 정보를 가져오는데 실패했습니다');
+        }
+        const project = await response.json();
+
+        // Load all projects for connected project dropdown
+        const projectsResponse = await fetch('/api/projects/');
+        const allProjects = await projectsResponse.json();
+
+        showEditProjectModal(project, allProjects);
+    } catch (error) {
+        console.error('Error loading project:', error);
+        showToast('프로젝트 정보 로드 실패', 'danger');
+    }
+}
+
+function showEditProjectModal(project, allProjects) {
+    // Build connected project dropdown options
+    let connectedProjectSection = '';
+
+    if (project.project_type === 'mobile') {
+        // Mobile project: show API project dropdown
+        // a backend: an API project, or a TypeScript SPA + API (its api/ serves the app too)
+        const apiProjects = allProjects.filter(p => (p.project_type === 'api' || p.stack === 'ts_spa_api') && p.is_active);
+        const options = apiProjects.map(p =>
+            `<option value="${p.id}" ${project.connected_project_id === p.id ? 'selected' : ''}>${p.name} (#${p.id})${p.stack === 'ts_spa_api' ? ' — SPA+API' : ''}</option>`
+        ).join('');
+
+        connectedProjectSection = `
+            <div class="mb-3">
+                <label class="form-label">연결된 API 프로젝트</label>
+                <select class="form-select" id="edit-connected-project-id">
+                    <option value="0">연결 안함</option>
+                    ${options}
+                </select>
+                <small class="text-muted">이 모바일 프로젝트와 연결할 API 프로젝트를 선택하세요</small>
+            </div>
+        `;
+    } else if (project.project_type === 'api' || project.stack === 'ts_spa_api') {
+        // backend project (API, or SPA + API): show connected mobile project (read-only)
+        let connectedMobileName = '없음';
+        if (project.connected_project_id) {
+            const connectedMobile = allProjects.find(p => p.id === project.connected_project_id);
+            connectedMobileName = connectedMobile ? `${connectedMobile.name} (#${connectedMobile.id})` : `프로젝트 (#${project.connected_project_id})`;
+        }
+
+        connectedProjectSection = `
+            <div class="mb-3">
+                <label class="form-label">연결된 모바일 프로젝트</label>
+                <input type="text" class="form-control" value="${connectedMobileName}" disabled>
+                <small class="text-muted">API 프로젝트는 연결된 프로젝트를 직접 수정할 수 없습니다. 모바일 프로젝트에서 연결해주세요.</small>
+            </div>
+        `;
+    }
+
+    // DB 참조 대상 (admin) — web 프로젝트만. 선택 시 이 프로젝트는 대상의 어드민으로 취급된다.
+    let dbSourceSection = '';
+    if (project.project_type === 'web') {
+        // 후보: 자기 자신·다른 어드민 제외한 활성 프로젝트
+        const candidates = allProjects.filter(p => p.id !== project.id && !p.db_source_project_id);
+        const opts = candidates.map(p =>
+            `<option value="${p.id}" ${project.db_source_project_id === p.id ? 'selected' : ''}>${p.name} (#${p.id})</option>`
+        ).join('');
+        dbSourceSection = `
+            <hr>
+            <div class="mb-3">
+                <label class="form-label">🛡 DB 참조 대상 (어드민)</label>
+                <select class="form-select" id="edit-db-source-project-id">
+                    <option value="0">일반 앱 (참조 안 함)</option>
+                    ${opts}
+                </select>
+                <small class="text-muted">선택하면 이 프로젝트는 <b>해당 프로젝트의 어드민</b>으로 취급됩니다 — rc까지만 배포(prod 차단), 자기 DB + 대상 DB(<code>SOURCE_DB</code>) 동시 연결.</small>
+            </div>
+        `;
+    }
+
+    // Dev custom HTTPS domain — web projects only (dev apps are web-browsable)
+    let devDomainSection = '';
+    if (project.project_type === 'web') {
+        const dd = project.dev_domain;
+        const current = dd
+            ? `<a href="https://${dd}" target="_blank" rel="noopener">https://${dd}</a>
+                 <button type="button" class="btn btn-sm btn-outline-danger ms-2" onclick="removeDevDomain(${project.id})">제거</button>`
+            : `<span class="text-muted">설정된 dev 도메인 없음</span>`;
+        devDomainSection = `
+            <hr>
+            <div class="mb-3">
+                <label class="form-label">Dev 도메인 (HTTPS, VPN 전용)</label>
+                <div id="dev-domain-current" class="mb-1">${current}</div>
+                <div id="dev-domain-status" class="small mb-2"></div>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="edit-dev-subdomain" placeholder="서브도메인 (비우면 프로젝트명 자동변환)">
+                    <span class="input-group-text">.dev.jan2s.ai</span>
+                    <button type="button" class="btn btn-primary" id="dev-domain-set-btn" onclick="setDevDomain(${project.id})">도메인 설정</button>
+                </div>
+                <small class="text-muted">dev 배포된 앱에만 적용됩니다. 설정 시 해당 앱이 1회 재배포되고, HTTPS 발급 완료까지 수 분 걸립니다.</small>
+            </div>
+        `;
+    }
+
+    // RC custom HTTPS domain — web projects only. RC 앱이 있을 때만 설정 가능.
+    let rcDomainSection = '';
+    if (project.project_type === 'web') {
+        const rd = project.rc_domain;
+        const rcCurrent = rd
+            ? `<a href="https://${rd}" target="_blank" rel="noopener">https://${rd}</a>
+                 <button type="button" class="btn btn-sm btn-outline-danger ms-2" onclick="removeRcDomain(${project.id})">제거</button>`
+            : `<span class="text-muted">설정된 rc 도메인 없음 (RC 배포 후 가능)</span>`;
+        rcDomainSection = `
+            <hr>
+            <div class="mb-3">
+                <label class="form-label">RC 도메인 (HTTPS, VPN 전용)</label>
+                <div id="rc-domain-current" class="mb-1">${rcCurrent}</div>
+                <div id="rc-domain-status" class="small mb-2"></div>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="edit-rc-subdomain" placeholder="서브도메인 (비우면 프로젝트명 자동변환)">
+                    <span class="input-group-text">.rc.jan2s.ai</span>
+                    <button type="button" class="btn btn-primary" id="rc-domain-set-btn" onclick="setRcDomain(${project.id})">도메인 변경</button>
+                </div>
+                <small class="text-muted">RC 배포된 앱에만 적용됩니다. 첫 RC 배포 시 자동으로 도메인이 부여되므로, 보통은 변경할 때만 사용합니다.</small>
+            </div>
+        `;
+    }
+
+    const modalHtml = `
+        <div class="modal fade" id="editProjectModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">프로젝트 편집</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" id="edit-project-id" value="${project.id}">
+                        <input type="hidden" id="edit-project-type-value" value="${project.project_type}">
+                        <div class="mb-3">
+                            <label class="form-label">프로젝트 이름 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="edit-project-name" value="${project.name}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">타입</label>
+                            <select class="form-select" id="edit-project-type" disabled>
+                                <option value="web" ${project.project_type === 'web' ? 'selected' : ''}>Web</option>
+                                <option value="mobile" ${project.project_type === 'mobile' ? 'selected' : ''}>Mobile</option>
+                                <option value="api" ${project.project_type === 'api' ? 'selected' : ''}>API</option>
+                            </select>
+                            <small class="text-muted">타입은 수정할 수 없습니다</small>
+                        </div>
+                        ${connectedProjectSection}
+                        ${dbSourceSection}
+                        <div class="mb-3">
+                            <label class="form-label">레파지토리 URL</label>
+                            <input type="text" class="form-control" id="edit-project-repo-url" value="${project.repository_url}" disabled>
+                            <small class="text-muted">레파지토리 URL은 수정할 수 없습니다</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">브랜치</label>
+                            <input type="text" class="form-control" id="edit-project-branch-display" value="${project.repository_branch || '-'}" disabled>
+                            <small class="text-muted">브랜치는 수정할 수 없습니다</small>
+                        </div>
+                        ${devDomainSection}
+                        ${rcDomainSection}
+                        <!-- 사양서 자동 업데이트: UI에서 숨김 (기존 설정값은 그대로 유지되어 저장됨) -->
+                        <div class="d-none">
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" id="edit-spec-autoupdate" ${project.spec_autoupdate_enabled !== false ? 'checked' : ''}>
+                                <label class="form-check-label" for="edit-spec-autoupdate">사양서 자동 업데이트</label>
+                            </div>
+                            <small class="text-muted">티켓 완료 시 사양서를 자동으로 갱신합니다. 끄면 "사양서" 탭의 수동 버튼으로만 갱신됩니다.</small>
+                        </div>
+                        <div class="mb-3">
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" id="edit-prod-health-alert" ${project.prod_health_alert_enabled === true ? 'checked' : ''}>
+                                <label class="form-check-label" for="edit-prod-health-alert">prod 장애 알림</label>
+                            </div>
+                            <small class="text-muted">이 프로젝트의 prod 앱이 응답하지 않으면 텔레그램(FACTORY_All)으로 알립니다. prod 배포가 없는 프로젝트는 자동으로 대상에서 빠집니다.</small>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                        <button type="button" class="btn btn-primary" onclick="updateProject()">저장</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    // Remove existing modal if any
+    const existing = document.getElementById('editProjectModal');
+    if (existing) existing.remove();
+
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+    const modal = new bootstrap.Modal(document.getElementById('editProjectModal'));
+    modal.show();
+
+    // Show current dev-domain liveness (web projects with a domain set)
+    if (project.project_type === 'web' && project.dev_domain) {
+        loadDevDomainStatus(project.id);
+    }
+    if (project.project_type === 'web' && project.rc_domain) {
+        loadRcDomainStatus(project.id);
+    }
+}
+
+async function loadBranchesForEdit(selectedBranch = null) {
+    const url = document.getElementById('edit-project-repo-url').value.trim();
+    const branchSelect = document.getElementById('edit-project-branch');
+
+    if (!url) {
+        branchSelect.innerHTML = '<option value="">레파지토리 URL을 먼저 입력하세요</option>';
+        branchSelect.disabled = true;
+        return;
+    }
+
+    branchSelect.innerHTML = '<option value="">브랜치 로딩 중...</option>';
+    branchSelect.disabled = true;
+
+    try {
+        const response = await fetch('/api/projects/list-branches', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({repo_url: url})
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            const branches = data.branches || [];
+
+            if (branches.length === 0) {
+                branchSelect.innerHTML = '<option value="">브랜치를 찾을 수 없습니다</option>';
+                branchSelect.disabled = true;
+            } else {
+                branchSelect.innerHTML = branches.map(branch =>
+                    `<option value="${branch}" ${branch === selectedBranch ? 'selected' : ''}>${branch}</option>`
+                ).join('');
+                branchSelect.disabled = false;
+            }
+        } else {
+            const error = await response.json();
+            branchSelect.innerHTML = `<option value="">오류: ${error.detail}</option>`;
+            branchSelect.disabled = true;
+            showToast('브랜치 목록 로드 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error loading branches:', error);
+        branchSelect.innerHTML = '<option value="">브랜치 로드 중 오류 발생</option>';
+        branchSelect.disabled = true;
+        showToast('브랜치 목록 로드 중 오류 발생', 'danger');
+    }
+}
+
+async function updateProject() {
+    const id = document.getElementById('edit-project-id').value;
+    const name = document.getElementById('edit-project-name').value.trim();
+    const projectType = document.getElementById('edit-project-type-value').value;
+
+    if (!name) {
+        showToast('프로젝트 이름을 입력하세요', 'warning');
+        return;
+    }
+
+    const requestBody = { name };
+
+    // Add connected_project_id only for mobile projects
+    if (projectType === 'mobile') {
+        const connectedProjectSelect = document.getElementById('edit-connected-project-id');
+        if (connectedProjectSelect) {
+            const connectedProjectId = parseInt(connectedProjectSelect.value);
+            requestBody.connected_project_id = connectedProjectId > 0 ? connectedProjectId : 0;
+        }
+    }
+
+    // Add db_source_project_id only for web projects (admin marker)
+    if (projectType === 'web') {
+        const dbSourceSelect = document.getElementById('edit-db-source-project-id');
+        if (dbSourceSelect) {
+            const dbSourceId = parseInt(dbSourceSelect.value);
+            requestBody.db_source_project_id = dbSourceId > 0 ? dbSourceId : 0;
+        }
+    }
+
+    // 사양서 자동 업데이트 on/off
+    const specAuto = document.getElementById('edit-spec-autoupdate');
+    if (specAuto) requestBody.spec_autoupdate_enabled = specAuto.checked;
+
+    // prod 장애 알림 on/off
+    const prodAlert = document.getElementById('edit-prod-health-alert');
+    if (prodAlert) requestBody.prod_health_alert_enabled = prodAlert.checked;
+
+    try {
+        const response = await fetch(`/api/projects/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(requestBody)
+        });
+
+        if (response.ok) {
+            showToast('프로젝트가 수정되었습니다', 'success');
+            bootstrap.Modal.getInstance(document.getElementById('editProjectModal')).hide();
+            loadProjects();
+        } else {
+            const error = await response.json();
+            showToast(error.detail || '프로젝트 수정 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error updating project:', error);
+        showToast('프로젝트 수정 중 오류 발생', 'danger');
+    }
+}
+
+async function setDevDomain(id) {
+    const subEl = document.getElementById('edit-dev-subdomain');
+    const sub = subEl ? subEl.value.trim() : '';
+    const btn = document.getElementById('dev-domain-set-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '설정 중...'; }
+    try {
+        const res = await fetch(`/api/deploy/dev-domain/${id}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ subdomain: sub || null })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            showToast(`dev 도메인 설정됨: ${data.domain} — 발급 중`, 'success');
+            // Keep the modal open; show the new domain and poll liveness until active.
+            const cur = document.getElementById('dev-domain-current');
+            if (cur) cur.innerHTML = `<a href="${data.url}" target="_blank" rel="noopener">${data.url}</a>
+                 <button type="button" class="btn btn-sm btn-outline-danger ms-2" onclick="removeDevDomain(${id})">제거</button>`;
+            renderDevDomainStatus({ status: 'pending', url: data.url });
+            if (btn) { btn.disabled = false; btn.textContent = '도메인 설정'; }
+            pollDevDomainStatus(id);
+            loadProjects();  // refresh table in background
+        } else {
+            showToast(data.detail || 'dev 도메인 설정 실패', 'danger');
+            if (btn) { btn.disabled = false; btn.textContent = '도메인 설정'; }
+        }
+    } catch (error) {
+        console.error('Error setting dev domain:', error);
+        showToast('dev 도메인 설정 중 오류 발생', 'danger');
+        if (btn) { btn.disabled = false; btn.textContent = '도메인 설정'; }
+    }
+}
+
+async function removeDevDomain(id) {
+    if (!confirm('dev 도메인을 제거하시겠습니까? (해당 앱이 재배포됩니다)')) return;
+    try {
+        const res = await fetch(`/api/deploy/dev-domain/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            showToast('dev 도메인이 제거되었습니다', 'success');
+            const cur = document.getElementById('dev-domain-current');
+            if (cur) cur.innerHTML = '<span class="text-muted">설정된 dev 도메인 없음</span>';
+            const st = document.getElementById('dev-domain-status');
+            if (st) st.innerHTML = '';
+            loadProjects();
+        } else {
+            showToast(data.detail || 'dev 도메인 제거 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error removing dev domain:', error);
+        showToast('dev 도메인 제거 중 오류 발생', 'danger');
+    }
+}
+
+function renderDevDomainStatus(d) {
+    const el = document.getElementById('dev-domain-status');
+    if (!el) return;
+    if (!d || d.status === 'none') { el.innerHTML = ''; return; }
+    if (d.status === 'active') {
+        el.innerHTML = '<span class="text-success">● 활성 (HTTPS 정상)</span>';
+    } else {
+        el.innerHTML = '<span class="text-warning">● 발급 중… (재배포+인증서, 수 분 소요)</span> <span class="spinner-border spinner-border-sm"></span>';
+    }
+}
+
+async function loadDevDomainStatus(id) {
+    const el = document.getElementById('dev-domain-status');
+    if (el) el.innerHTML = '<span class="text-muted">상태 확인 중…</span>';
+    try {
+        const res = await fetch(`/api/deploy/dev-domain-status/${id}`);
+        const d = await res.json();
+        renderDevDomainStatus(d);
+        if (d.status === 'pending') pollDevDomainStatus(id);
+    } catch (e) {
+        if (el) el.innerHTML = '<span class="text-muted">상태 확인 실패</span>';
+    }
+}
+
+async function pollDevDomainStatus(id) {
+    for (let i = 0; i < 30; i++) {  // up to ~5 min
+        if (!document.getElementById('dev-domain-status')) return;  // modal gone
+        try {
+            const res = await fetch(`/api/deploy/dev-domain-status/${id}`);
+            const d = await res.json();
+            renderDevDomainStatus(d);
+            if (d.status === 'active') { loadProjects(); return; }
+            if (d.status === 'none') return;
+        } catch (e) { /* keep polling */ }
+        await new Promise(r => setTimeout(r, 10000));
+    }
+}
+
+// ========== RC 도메인 관리 (dev 함수의 RC 미러) ==========
+async function setRcDomain(id) {
+    const subEl = document.getElementById('edit-rc-subdomain');
+    const sub = subEl ? subEl.value.trim() : '';
+    const btn = document.getElementById('rc-domain-set-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '설정 중...'; }
+    try {
+        const res = await fetch(`/api/deploy/rc-domain/${id}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ subdomain: sub || null })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            showToast(`rc 도메인 설정됨: ${data.domain} — 발급 중`, 'success');
+            const cur = document.getElementById('rc-domain-current');
+            if (cur) cur.innerHTML = `<a href="${data.url}" target="_blank" rel="noopener">${data.url}</a>
+                 <button type="button" class="btn btn-sm btn-outline-danger ms-2" onclick="removeRcDomain(${id})">제거</button>`;
+            renderRcDomainStatus({ status: 'pending', url: data.url });
+            if (btn) { btn.disabled = false; btn.textContent = '도메인 변경'; }
+            pollRcDomainStatus(id);
+            loadProjects();
+        } else {
+            showToast(data.detail || 'rc 도메인 설정 실패', 'danger');
+            if (btn) { btn.disabled = false; btn.textContent = '도메인 변경'; }
+        }
+    } catch (error) {
+        console.error('Error setting rc domain:', error);
+        showToast('rc 도메인 설정 중 오류 발생', 'danger');
+        if (btn) { btn.disabled = false; btn.textContent = '도메인 변경'; }
+    }
+}
+
+async function removeRcDomain(id) {
+    if (!confirm('rc 도메인을 제거하시겠습니까? (해당 앱이 재배포됩니다 — RC 앱 자체는 유지)')) return;
+    try {
+        const res = await fetch(`/api/deploy/rc-domain/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            showToast('rc 도메인이 제거되었습니다', 'success');
+            const cur = document.getElementById('rc-domain-current');
+            if (cur) cur.innerHTML = '<span class="text-muted">설정된 rc 도메인 없음</span>';
+            const st = document.getElementById('rc-domain-status');
+            if (st) st.innerHTML = '';
+            loadProjects();
+        } else {
+            showToast(data.detail || 'rc 도메인 제거 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error removing rc domain:', error);
+        showToast('rc 도메인 제거 중 오류 발생', 'danger');
+    }
+}
+
+function renderRcDomainStatus(d) {
+    const el = document.getElementById('rc-domain-status');
+    if (!el) return;
+    if (!d || d.status === 'none') { el.innerHTML = ''; return; }
+    if (d.status === 'active') {
+        el.innerHTML = '<span class="text-success">● 활성 (HTTPS 정상)</span>';
+    } else {
+        el.innerHTML = '<span class="text-warning">● 발급 중… (재배포+인증서, 수 분 소요)</span> <span class="spinner-border spinner-border-sm"></span>';
+    }
+}
+
+async function loadRcDomainStatus(id) {
+    const el = document.getElementById('rc-domain-status');
+    if (el) el.innerHTML = '<span class="text-muted">상태 확인 중…</span>';
+    try {
+        const res = await fetch(`/api/deploy/rc-domain-status/${id}`);
+        const d = await res.json();
+        renderRcDomainStatus(d);
+        if (d.status === 'pending') pollRcDomainStatus(id);
+    } catch (e) {
+        if (el) el.innerHTML = '<span class="text-muted">상태 확인 실패</span>';
+    }
+}
+
+async function pollRcDomainStatus(id) {
+    for (let i = 0; i < 30; i++) {
+        if (!document.getElementById('rc-domain-status')) return;
+        try {
+            const res = await fetch(`/api/deploy/rc-domain-status/${id}`);
+            const d = await res.json();
+            renderRcDomainStatus(d);
+            if (d.status === 'active') { loadProjects(); return; }
+            if (d.status === 'none') return;
+        } catch (e) { /* keep polling */ }
+        await new Promise(r => setTimeout(r, 10000));
+    }
+}
+
+async function toggleProjectActive(id, currentActive) {
+    const action = currentActive ? '비활성화' : '활성화';
+    if (!confirm(`이 프로젝트를 ${action}하시겠습니까?`)) return;
+
+    try {
+        const response = await fetch(`/api/projects/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                is_active: !currentActive
+            })
+        });
+
+        if (response.ok) {
+            showToast(`프로젝트가 ${action}되었습니다`, 'success');
+            loadProjects();
+        } else {
+            const error = await response.json();
+            showToast(error.detail || `프로젝트 ${action} 실패`, 'danger');
+        }
+    } catch (error) {
+        console.error('Error toggling project:', error);
+        showToast(`프로젝트 ${action} 중 오류 발생`, 'danger');
+    }
+}
+
+async function deleteProject(id) {
+    if (!confirm(`이 프로젝트를 완전히 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다.\n\n다음 데이터가 함께 삭제됩니다:\n - 프로젝트에 연결된 모든 티켓\n - Dev 앱 (Coolify) + DB 스키마\n - Prod 앱 (Coolify) + Lightsail 인스턴스 + DNS`)) return;
+
+    try {
+        const response = await fetch(`/api/projects/${id}`, {method: 'DELETE'});
+        if (response.ok) {
+            showToast('프로젝트가 삭제되었습니다', 'success');
+            loadProjects();
+        } else {
+            const error = await response.json();
+            showToast(error.detail || '프로젝트 삭제 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error deleting project:', error);
+        showToast('프로젝트 삭제 중 오류 발생', 'danger');
+    }
+}
+
+// Admin Section Functions
+async function loadLocks() {
+    try {
+        const res = await fetch('/api/admin/locks');
+        const locks = await res.json();
+
+        locks.forEach(lock => {
+            const checkbox = document.getElementById(`lock-${lock.executor_type.replace('_', '-')}`);
+            if (checkbox) {
+                checkbox.checked = lock.is_locked;
+            }
+        });
+    } catch (error) {
+        console.error('Error loading locks:', error);
+    }
+}
+
+async function toggleLock(executorType) {
+    const checkbox = document.getElementById(`lock-${executorType.replace('_', '-')}`);
+    const isLocked = checkbox.checked;
+
+    try {
+        const res = await fetch('/api/admin/locks', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                executor_type: executorType,
+                is_locked: isLocked,
+                locked_reason: isLocked ? 'Manually locked via Admin UI' : null
+            })
+        });
+
+        if (!res.ok) {
+            alert('잠금 업데이트 실패');
+            checkbox.checked = !isLocked;
+        }
+    } catch (error) {
+        console.error('Error toggling lock:', error);
+        checkbox.checked = !isLocked;
+    }
+}
+
+function formatInterval(seconds) {
+    if (seconds >= 3600) {
+        const hours = Math.floor(seconds / 3600);
+        const mins = Math.floor((seconds % 3600) / 60);
+        return mins > 0 ? `${hours}시간 ${mins}분` : `${hours}시간`;
+    } else if (seconds >= 60) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return secs > 0 ? `${mins}분 ${secs}초` : `${mins}분`;
+    }
+    return `${seconds}초`;
+}
+
+async function loadSchedulerStatus() {
+    try {
+        const res = await fetch('/api/scheduler/status');
+        const status = await res.json();
+
+        const intervalMap = {
+            'ticket_executor': status.intervals?.ticket_executor
+        };
+
+        const html = `
+            <p><strong>상태:</strong> <span class="badge bg-${status.running ? 'success' : 'danger'}">${status.running ? '실행중' : '중지됨'}</span></p>
+            <h6>예약된 작업</h6>
+            <ul class="list-group list-group-flush">
+                ${status.jobs.map(j => {
+                    const interval = intervalMap[j.id];
+                    const intervalText = interval ? `<small class="text-muted">(${formatInterval(interval)})</small>` : '';
+                    return `
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>${j.name} ${intervalText}</span>
+                        <small class="text-muted">${j.next_run_time ? '다음: ' + new Date(j.next_run_time).toLocaleString() : '예약 안됨'}</small>
+                    </li>
+                `}).join('')}
+            </ul>
+        `;
+
+        document.getElementById('scheduler-info').innerHTML = html;
+    } catch (error) {
+        console.error('Error loading scheduler status:', error);
+        document.getElementById('scheduler-info').innerHTML = '<p class="text-danger">스케줄러 상태 로딩 오류</p>';
+    }
+}
+
+async function triggerExecutor(type) {
+    try {
+        const res = await fetch(`/api/scheduler/trigger/${type}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            alert(data.message);
+            loadSchedulerStatus();
+        } else {
+            alert(data.message || '실행기 트리거 실패');
+        }
+    } catch (error) {
+        console.error('Error triggering executor:', error);
+        alert('실행기 트리거 오류');
+    }
+}
+
+async function loadExecutorSettings() {
+    try {
+        const res = await fetch('/api/scheduler/status');
+        const data = await res.json();
+
+        if (data.executors) {
+            document.getElementById('max-executors').value = data.executors.max_concurrent;
+            document.getElementById('max-executors-display').textContent = `현재: ${data.executors.max_concurrent}개`;
+            const activeExecutorsDisplay = document.getElementById('active-executors-display');
+            if (activeExecutorsDisplay) {
+                activeExecutorsDisplay.textContent = data.executors.active_count;
+            }
+        }
+    } catch (error) {
+        console.error('Error loading executor settings:', error);
+    }
+}
+
+async function updateMaxExecutors() {
+    const maxExecutors = parseInt(document.getElementById('max-executors').value);
+
+    if (!maxExecutors || maxExecutors < 1) {
+        alert('최대 실행기 수는 1 이상이어야 합니다');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/scheduler/max-executors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ max_executors: maxExecutors })
+        });
+
+        const result = await res.json();
+
+        if (result.error) {
+            alert('오류: ' + result.error);
+        } else {
+            document.getElementById('max-executors-display').textContent = `현재: ${maxExecutors}개`;
+            alert(result.message);
+        }
+    } catch (error) {
+        console.error('Error updating max executors:', error);
+        alert('최대 실행기 업데이트 오류: ' + error.message);
+    }
+}
+
+function formatTimeout(seconds) {
+    if (seconds >= 60) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+    }
+    return `${seconds}s`;
+}
+
+async function loadAiTimeout() {
+    try {
+        const res = await fetch('/api/scheduler/ai-timeout');
+        const data = await res.json();
+
+        document.getElementById('ai-timeout').value = data.timeout;
+        document.getElementById('ai-timeout-display').textContent = `현재: ${formatTimeout(data.timeout)}`;
+    } catch (error) {
+        console.error('Error loading AI timeout:', error);
+    }
+}
+
+async function updateAiTimeout() {
+    const timeout = parseInt(document.getElementById('ai-timeout').value);
+
+    if (!timeout || timeout < 60) {
+        alert('타임아웃은 최소 60초 이상이어야 합니다');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/scheduler/ai-timeout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timeout: timeout })
+        });
+
+        const result = await res.json();
+
+        if (result.error) {
+            alert('오류: ' + result.error);
+        } else {
+            document.getElementById('ai-timeout-display').textContent = `현재: ${formatTimeout(timeout)}`;
+            alert(result.message);
+        }
+    } catch (error) {
+        console.error('Error updating AI timeout:', error);
+        alert('AI 타임아웃 업데이트 오류: ' + error.message);
+    }
+}
+
+// L5 Immune System Functions
+async function loadL5Settings() {
+    try {
+        // Load L5 settings
+        const res = await fetch('/api/admin/l5-settings');
+        const data = await res.json();
+
+        const factory = document.getElementById('l5-evolution-project');
+        factory.textContent = data.evolution_project_id
+            ? `${data.evolution_project_name || '프로젝트'} (#${data.evolution_project_id})`
+            : '설정 안 됨';
+
+        const toggle = document.getElementById('l5-immune-toggle');
+        const status = document.getElementById('l5-immune-status');
+        toggle.checked = data.l5_immune_enabled;
+        status.textContent = data.l5_immune_enabled ? 'ON' : 'OFF';
+        status.className = data.l5_immune_enabled ? 'form-check-label small text-success fw-bold' : 'form-check-label small text-muted';
+
+        document.getElementById('l5-interval').value = data.l5_immune_interval_minutes;
+        document.getElementById('l5-interval-display').textContent = `현재: ${data.l5_immune_interval_minutes}분`;
+
+    } catch (error) {
+        console.error('Error loading L5 settings:', error);
+    }
+}
+
+async function updateL5Settings() {
+    const toggle = document.getElementById('l5-immune-toggle');
+    const enabled = toggle.checked;
+
+    try {
+        const res = await fetch('/api/admin/l5-settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ l5_immune_enabled: enabled })
+        });
+        const data = await res.json();
+
+        const status = document.getElementById('l5-immune-status');
+        status.textContent = data.l5_immune_enabled ? 'ON' : 'OFF';
+        status.className = data.l5_immune_enabled ? 'form-check-label small text-success fw-bold' : 'form-check-label small text-muted';
+    } catch (error) {
+        console.error('Error updating L5 settings:', error);
+        toggle.checked = !enabled;
+    }
+}
+
+async function updateL5Interval() {
+    const interval = parseInt(document.getElementById('l5-interval').value);
+
+    if (!interval || interval < 5) {
+        alert('모니터링 간격은 최소 5분 이상이어야 합니다');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/admin/l5-settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ l5_immune_interval_minutes: interval })
+        });
+        const data = await res.json();
+        document.getElementById('l5-interval-display').textContent = `현재: ${data.l5_immune_interval_minutes}분`;
+        alert(data.message);
+    } catch (error) {
+        console.error('Error updating L5 interval:', error);
+        alert('L5 간격 업데이트 오류: ' + error.message);
+    }
+}
+
+// Notification Email Functions
+async function loadProdHealthSettings() {
+    const badge = document.getElementById('prod-health-status-badge');
+    const targetsEl = document.getElementById('prod-health-targets');
+    const warnEl = document.getElementById('prod-health-telegram-warning');
+    try {
+        const res = await fetch('/api/admin/prod-health-settings');
+        if (!res.ok) throw new Error('load failed');
+        const data = await res.json();
+
+        const count = (data.targets || []).length;
+        if (badge) {
+            badge.textContent = count > 0 ? `${count}개 감시 중` : '감시 없음';
+            badge.className = count > 0 ? 'badge bg-success' : 'badge bg-secondary';
+        }
+        if (targetsEl) {
+            targetsEl.textContent = '';
+            if (count > 0) {
+                // 프로젝트 이름은 사용자 입력이다 — innerHTML 대신 textContent 로 넣는다.
+                (data.targets || []).forEach(n => {
+                    const el = document.createElement('span');
+                    el.className = 'badge bg-light text-dark border me-1';
+                    el.textContent = n;
+                    targetsEl.appendChild(el);
+                });
+            } else {
+                const el = document.createElement('span');
+                el.className = 'text-muted';
+                el.textContent = '없음 — 프로젝트 편집에서 켜주세요';
+                targetsEl.appendChild(el);
+            }
+        }
+        // 토큰이 없으면 장애가 나도 알림이 안 간다 — 조용히 두지 않고 드러낸다.
+        if (warnEl) warnEl.classList.toggle('d-none', !!data.telegram_configured);
+    } catch (e) {
+        if (badge) { badge.textContent = '조회 실패'; badge.className = 'badge bg-danger'; }
+        if (targetsEl) targetsEl.innerHTML = '<span class="text-danger">상태를 불러오지 못했습니다</span>';
+    }
+}
+
+async function sendProdHealthTestAlert() {
+    try {
+        const res = await fetch('/api/admin/prod-health-settings/test', {method: 'POST'});
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            showToast(data.message || '테스트 알림을 보냈습니다', 'success');
+        } else {
+            showToast(data.detail || '테스트 알림 발송에 실패했습니다', 'danger');
+        }
+    } catch (e) {
+        showToast('테스트 알림 발송에 실패했습니다', 'danger');
+    }
+}
+
+async function loadNotificationEmails() {
+    try {
+        const response = await fetch('/api/admin/notification-emails');
+        const emails = await response.json();
+        renderNotificationEmails(emails);
+    } catch (error) {
+        console.error('Error loading notification emails:', error);
+        showToast('이메일 알림 설정 로드 실패', 'danger');
+    }
+}
+
+function renderNotificationEmails(emails) {
+    const tbody = document.getElementById('notification-email-table-body');
+    const countBadge = document.getElementById('notification-email-count');
+    const activeCount = emails.filter(e => e.is_active).length;
+    countBadge.textContent = `${activeCount}/${emails.length}`;
+
+    if (emails.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted">등록된 이메일이 없습니다</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = emails.map(e => `
+        <tr>
+            <td>${e.email}</td>
+            <td>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" ${e.is_active ? 'checked' : ''} onchange="toggleNotificationEmail(${e.id}, this.checked)">
+                </div>
+            </td>
+            <td>
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteNotificationEmail(${e.id})" title="삭제">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+async function addNotificationEmail() {
+    const input = document.getElementById('new-notification-email');
+    const email = input.value.trim();
+    if (!email) {
+        showToast('이메일 주소를 입력하세요', 'warning');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/admin/notification-emails', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({email})
+        });
+
+        if (response.ok) {
+            input.value = '';
+            showToast('이메일이 추가되었습니다', 'success');
+            loadNotificationEmails();
+        } else {
+            const error = await response.json();
+            showToast(error.detail || '이메일 추가 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error adding notification email:', error);
+        showToast('이메일 추가 중 오류 발생', 'danger');
+    }
+}
+
+async function toggleNotificationEmail(id, isActive) {
+    try {
+        const response = await fetch(`/api/admin/notification-emails/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({is_active: isActive})
+        });
+
+        if (response.ok) {
+            loadNotificationEmails();
+        } else {
+            showToast('상태 변경 실패', 'danger');
+            loadNotificationEmails();
+        }
+    } catch (error) {
+        console.error('Error toggling notification email:', error);
+        showToast('상태 변경 중 오류 발생', 'danger');
+        loadNotificationEmails();
+    }
+}
+
+async function deleteNotificationEmail(id) {
+    if (!confirm('이 이메일을 삭제하시겠습니까?')) return;
+
+    try {
+        const response = await fetch(`/api/admin/notification-emails/${id}`, {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            showToast('이메일이 삭제되었습니다', 'success');
+            loadNotificationEmails();
+        } else {
+            showToast('이메일 삭제 실패', 'danger');
+        }
+    } catch (error) {
+        console.error('Error deleting notification email:', error);
+        showToast('이메일 삭제 중 오류 발생', 'danger');
+    }
+}
+
+async function loadGuideUpdateHistory() {
+    try {
+        const response = await fetch('/api/admin/guide-update-history');
+        const history = await response.json();
+        renderGuideHistory(history);
+    } catch (error) {
+        console.error('Error loading guide update history:', error);
+        showToast('가이드 업데이트 히스토리 로드 실패', 'danger');
+    }
+}
+
+function renderGuideHistory(history) {
+    const tbody = document.getElementById('guide-history-table-body');
+    const countBadge = document.getElementById('guide-history-count');
+
+    countBadge.textContent = history.length;
+
+    if (history.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center">히스토리가 없습니다</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = history.map(h => {
+        const updatedAt = new Date(h.updated_at);
+        const dateStr = updatedAt.toLocaleString('ko-KR', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+
+        const modifiedFiles = Array.isArray(h.modified_files) ? h.modified_files : [];
+        const filesHtml = modifiedFiles.length > 0
+            ? modifiedFiles.map(f => `<span class="badge bg-secondary me-1">${f}</span>`).join('')
+            : '<span class="text-muted">-</span>';
+
+        return `
+        <tr>
+            <td>
+                <small>${dateStr}</small>
+                ${h.commit_hash ? `<br><small class="text-muted" title="${h.commit_hash}">${h.commit_hash.substring(0, 7)}</small>` : ''}
+            </td>
+            <td><small>${h.summary || '-'}</small></td>
+            <td><small>${filesHtml}</small></td>
+        </tr>
+        `;
+    }).join('');
+}
+
+// Hide project selector dropdown on settings page
+document.querySelector('.dropdown button#projectSelector')?.closest('.dropdown')?.style.setProperty('display', 'none', 'important');
+
+// Handle collapse icon animation for Projects Management
+const projectsCollapse = document.getElementById('projectsCollapse');
+const projectsCollapseIcon = document.getElementById('projectsCollapseIcon');
+
+projectsCollapse.addEventListener('show.bs.collapse', function () {
+    projectsCollapseIcon.classList.remove('bi-chevron-right');
+    projectsCollapseIcon.classList.add('bi-chevron-down');
+});
+
+projectsCollapse.addEventListener('hide.bs.collapse', function () {
+    projectsCollapseIcon.classList.remove('bi-chevron-down');
+    projectsCollapseIcon.classList.add('bi-chevron-right');
+});
+
+// Handle collapse icon animation for Notification Email Settings
+const notificationEmailCollapse = document.getElementById('notificationEmailCollapse');
+const notificationEmailCollapseIcon = document.getElementById('notificationEmailCollapseIcon');
+
+notificationEmailCollapse.addEventListener('show.bs.collapse', function () {
+    notificationEmailCollapseIcon.classList.remove('bi-chevron-right');
+    notificationEmailCollapseIcon.classList.add('bi-chevron-down');
+});
+
+notificationEmailCollapse.addEventListener('hide.bs.collapse', function () {
+    notificationEmailCollapseIcon.classList.remove('bi-chevron-down');
+    notificationEmailCollapseIcon.classList.add('bi-chevron-right');
+});
+
+// Handle collapse icon animation for Database Configuration
+const dbConfigCollapse = document.getElementById('dbConfigCollapse');
+const dbConfigCollapseIcon = document.getElementById('dbConfigCollapseIcon');
+
+dbConfigCollapse.addEventListener('show.bs.collapse', function () {
+    dbConfigCollapseIcon.classList.remove('bi-chevron-right');
+    dbConfigCollapseIcon.classList.add('bi-chevron-down');
+});
+
+dbConfigCollapse.addEventListener('hide.bs.collapse', function () {
+    dbConfigCollapseIcon.classList.remove('bi-chevron-down');
+    dbConfigCollapseIcon.classList.add('bi-chevron-right');
+});
+
+// Handle collapse icon animation for API Catalog
+const apiCatalogCollapse = document.getElementById('apiCatalogCollapse');
+const apiCatalogCollapseIcon = document.getElementById('apiCatalogCollapseIcon');
+
+apiCatalogCollapse.addEventListener('show.bs.collapse', function () {
+    apiCatalogCollapseIcon.classList.remove('bi-chevron-right');
+    apiCatalogCollapseIcon.classList.add('bi-chevron-down');
+});
+
+apiCatalogCollapse.addEventListener('hide.bs.collapse', function () {
+    apiCatalogCollapseIcon.classList.remove('bi-chevron-down');
+    apiCatalogCollapseIcon.classList.add('bi-chevron-right');
+});
+
+// ===== API Catalog Functions =====
+let _apiCatalogs = [];
+let _userApiKeyCallback = null;
+
+function toggleOAuthFields() {
+    const authType = document.getElementById('catalog-auth-type').value;
+    const oauthFields = document.getElementById('catalog-oauth-fields');
+    oauthFields.style.display = authType === 'oauth' ? 'block' : 'none';
+}
+
+function toggleFieldVisibility(inputId, iconId) {
+    const input = document.getElementById(inputId);
+    const icon = document.getElementById(iconId);
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.replace('bi-eye', 'bi-eye-slash');
+    } else {
+        input.type = 'password';
+        icon.classList.replace('bi-eye-slash', 'bi-eye');
+    }
+}
+
+async function loadApiCatalogs() {
+    try {
+        const response = await fetch('/api/api-catalog/');
+        _apiCatalogs = await response.json();
+        renderApiCatalogTable(_apiCatalogs);
+    } catch (error) {
+        console.error('Error loading API catalogs:', error);
+        showToast('API 카탈로그 로드 실패', 'danger');
+    }
+}
+
+function renderApiCatalogTable(catalogs) {
+    const tbody = document.getElementById('api-catalog-table-body');
+    if (!catalogs || catalogs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">등록된 API 카탈로그가 없습니다</td></tr>';
+        return;
+    }
+    const authTypeLabels = {bearer: 'Bearer', api_key: 'API Key', basic: 'Basic', oauth: 'OAuth 2.0', custom: 'Custom'};
+    tbody.innerHTML = catalogs.map(c => `
+        <tr>
+            <td>
+                <strong>${c.service_name}</strong>
+                ${c.docs_url ? `<a href="${c.docs_url}" target="_blank" class="ms-1" title="API 문서"><i class="bi bi-box-arrow-up-right" style="font-size:0.7rem;"></i></a>` : ''}
+            </td>
+            <td>${c.description || '<span class="text-muted">-</span>'}</td>
+            <td>${c.base_url ? `<code class="small">${c.base_url}</code>` : '<span class="text-muted">-</span>'}</td>
+            <td>${c.auth_type ? `<span class="badge bg-secondary">${authTypeLabels[c.auth_type] || c.auth_type}</span>` : '<span class="text-muted">-</span>'}</td>
+            <td>
+                ${c.has_credentials
+                    ? '<span class="badge bg-success">등록됨</span>'
+                    : '<span class="badge bg-warning text-dark">사용자 입력 필요</span>'}
+            </td>
+            <td><span class="badge bg-light text-dark">${c.usage_count || 0}회</span></td>
+            <td>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" ${c.is_active ? 'checked' : ''}
+                           onchange="toggleCatalogActive(${c.id}, this.checked)">
+                </div>
+            </td>
+            <td>
+                <div class="btn-group btn-group-sm">
+                    <button class="btn btn-outline-primary" onclick="editCatalog(${c.id})" title="편집">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-outline-info" onclick="viewCatalogKey(${c.id})" title="키 조회">
+                        <i class="bi bi-key"></i>
+                    </button>
+                    <button class="btn btn-outline-secondary" onclick="duplicateCatalog(${c.id})" title="복제">
+                        <i class="bi bi-copy"></i>
+                    </button>
+                    <button class="btn btn-outline-danger" onclick="deleteCatalog(${c.id})" title="삭제">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function filterApiCatalogs(query) {
+    if (!query) {
+        renderApiCatalogTable(_apiCatalogs);
+        return;
+    }
+    const filtered = _apiCatalogs.filter(c =>
+        c.service_name.toLowerCase().includes(query.toLowerCase()) ||
+        (c.description && c.description.toLowerCase().includes(query.toLowerCase()))
+    );
+    renderApiCatalogTable(filtered);
+}
+
+function showAddCatalogModal() {
+    document.getElementById('catalogModalTitle').textContent = 'API 카탈로그 추가';
+    document.getElementById('catalog-edit-id').value = '';
+    document.getElementById('catalog-service-name').value = '';
+    document.getElementById('catalog-description').value = '';
+    document.getElementById('catalog-base-url').value = '';
+    document.getElementById('catalog-auth-type').value = '';
+    document.getElementById('catalog-docs-url').value = '';
+    document.getElementById('catalog-api-key').value = '';
+    document.getElementById('catalog-client-id').value = '';
+    document.getElementById('catalog-client-secret').value = '';
+    document.getElementById('catalog-headers-template').value = '';
+    document.getElementById('catalog-is-active').checked = true;
+    toggleOAuthFields();
+    new bootstrap.Modal(document.getElementById('catalogModal')).show();
+}
+
+async function editCatalog(id) {
+    try {
+        const response = await fetch(`/api/api-catalog/${id}`);
+        const catalog = await response.json();
+        // 키는 별도 조회
+        const keyResponse = await fetch(`/api/api-catalog/${id}/key`);
+        const keyData = await keyResponse.json();
+
+        document.getElementById('catalogModalTitle').textContent = 'API 카탈로그 편집';
+        document.getElementById('catalog-edit-id').value = id;
+        document.getElementById('catalog-service-name').value = catalog.service_name;
+        document.getElementById('catalog-description').value = catalog.description || '';
+        document.getElementById('catalog-base-url').value = catalog.base_url || '';
+        document.getElementById('catalog-auth-type').value = catalog.auth_type || '';
+        document.getElementById('catalog-docs-url').value = catalog.docs_url || '';
+        document.getElementById('catalog-api-key').value = keyData.api_key || '';
+        document.getElementById('catalog-client-id').value = keyData.client_id || '';
+        document.getElementById('catalog-client-secret').value = keyData.client_secret || '';
+        document.getElementById('catalog-headers-template').value = catalog.headers_template || '';
+        document.getElementById('catalog-is-active').checked = catalog.is_active;
+        toggleOAuthFields();
+        new bootstrap.Modal(document.getElementById('catalogModal')).show();
+    } catch (error) {
+        console.error('Error:', error);
+        showToast('카탈로그 로드 실패', 'danger');
+    }
+}
+
+async function saveCatalog() {
+    const editId = document.getElementById('catalog-edit-id').value;
+    const serviceName = document.getElementById('catalog-service-name').value.trim();
+
+    if (!serviceName) {
+        showToast('서비스명을 입력하세요', 'warning');
+        return;
+    }
+
+    const headersTemplate = document.getElementById('catalog-headers-template').value.trim();
+    // JSON 유효성 검증
+    if (headersTemplate) {
+        try {
+            JSON.parse(headersTemplate);
+        } catch (e) {
+            showToast('헤더 템플릿이 올바른 JSON 형식이 아닙니다', 'warning');
+            return;
+        }
+    }
+
+    const authType = document.getElementById('catalog-auth-type').value || null;
+    const data = {
+        service_name: serviceName,
+        description: document.getElementById('catalog-description').value.trim() || null,
+        base_url: document.getElementById('catalog-base-url').value.trim() || null,
+        auth_type: authType,
+        docs_url: document.getElementById('catalog-docs-url').value.trim() || null,
+        api_key: document.getElementById('catalog-api-key').value.trim() || null,
+        client_id: authType === 'oauth' ? (document.getElementById('catalog-client-id').value.trim() || null) : null,
+        client_secret: authType === 'oauth' ? (document.getElementById('catalog-client-secret').value.trim() || null) : null,
+        headers_template: headersTemplate || null,
+        is_active: document.getElementById('catalog-is-active').checked,
+    };
+
+    try {
+        const url = editId ? `/api/api-catalog/${editId}` : '/api/api-catalog/';
+        const method = editId ? 'PUT' : 'POST';
+        const response = await fetch(url, {
+            method,
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data),
+        });
+        if (response.status === 409) {
+            const err = await response.json();
+            showToast(err.detail || '중복된 서비스명입니다', 'warning');
+            return;
+        }
+        if (!response.ok) throw new Error('API Error');
+        bootstrap.Modal.getInstance(document.getElementById('catalogModal')).hide();
+        showToast(editId ? '카탈로그가 수정되었습니다' : '카탈로그가 추가되었습니다', 'success');
+        loadApiCatalogs();
+    } catch (error) {
+        console.error('Error:', error);
+        showToast('저장 실패', 'danger');
+    }
+}
+
+async function duplicateCatalog(id) {
+    const catalog = _apiCatalogs.find(c => c.id === id);
+    if (!confirm(`'${catalog?.service_name}' 카탈로그를 복제하시겠습니까?`)) return;
+    try {
+        const response = await fetch(`/api/api-catalog/${id}/duplicate`, {method: 'POST'});
+        if (!response.ok) throw new Error('API Error');
+        showToast('카탈로그가 복제되었습니다', 'success');
+        loadApiCatalogs();
+    } catch (error) {
+        console.error('Error:', error);
+        showToast('복제 실패', 'danger');
+    }
+}
+
+async function toggleCatalogActive(id, isActive) {
+    try {
+        await fetch(`/api/api-catalog/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({is_active: isActive}),
+        });
+    } catch (error) {
+        console.error('Error:', error);
+        showToast('상태 변경 실패', 'danger');
+        loadApiCatalogs();
+    }
+}
+
+async function viewCatalogKey(id) {
+    try {
+        const response = await fetch(`/api/api-catalog/${id}/key`);
+        const data = await response.json();
+        const catalog = _apiCatalogs.find(c => c.id === id);
+        const name = catalog ? catalog.service_name : '';
+
+        if (data.client_id || data.client_secret) {
+            // OAuth 자격증명 표시
+            let msg = `[${name}] OAuth 자격증명:\n`;
+            msg += `Client ID: ${data.masked_client_id || '미등록'}\n`;
+            msg += `Client Secret: ${data.masked_client_secret || '미등록'}`;
+            if (data.api_key) {
+                msg += `\n\nAPI Key: ${data.masked_key}`;
+            }
+            alert(msg);
+        } else if (data.api_key) {
+            alert(`[${name}] API Key:\n${data.masked_key}\n\n전체 키: ${data.api_key}`);
+        } else {
+            alert(`[${name}] 등록된 인증 정보가 없습니다.\n사용 시 직접 입력해야 합니다.`);
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showToast('키 조회 실패', 'danger');
+    }
+}
+
+async function deleteCatalog(id) {
+    const catalog = _apiCatalogs.find(c => c.id === id);
+    if (!confirm(`'${catalog?.service_name}' 카탈로그를 삭제하시겠습니까?`)) return;
+    try {
+        const response = await fetch(`/api/api-catalog/${id}`, {method: 'DELETE'});
+        if (!response.ok) throw new Error('API Error');
+        showToast('카탈로그가 삭제되었습니다', 'success');
+        loadApiCatalogs();
+    } catch (error) {
+        console.error('Error:', error);
+        showToast('삭제 실패', 'danger');
+    }
+}
+
+function toggleCatalogKeyVisibility() {
+    const input = document.getElementById('catalog-api-key');
+    const icon = document.getElementById('catalog-key-toggle-icon');
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.replace('bi-eye', 'bi-eye-slash');
+    } else {
+        input.type = 'password';
+        icon.classList.replace('bi-eye-slash', 'bi-eye');
+    }
+}
+
+/**
+ * API 카탈로그에서 서비스 선택 시 키를 가져오는 유틸리티 함수
+ * - 카탈로그에 키가 있으면 바로 반환
+ * - 키가 없으면 사용자 입력 모달 표시
+ * @param {number} catalogId
+ * @returns {Promise<string|null>} API key or null if canceled
+ */
+async function getApiKeyFromCatalog(catalogId) {
+    try {
+        const response = await fetch(`/api/api-catalog/${catalogId}/key`);
+        const data = await response.json();
+        if (data.api_key) return data.api_key;
+
+        // 카탈로그에 키가 없으면 사용자 입력 요청
+        const catalog = _apiCatalogs.find(c => c.id === catalogId);
+        return new Promise((resolve) => {
+            document.getElementById('userApiKeyServiceName').textContent =
+                `"${catalog?.service_name || ''}" 서비스의 API 키를 입력하세요`;
+            document.getElementById('user-api-key-input').value = '';
+            _userApiKeyCallback = resolve;
+            new bootstrap.Modal(document.getElementById('userApiKeyModal')).show();
+        });
+    } catch (error) {
+        console.error('Error:', error);
+        return null;
+    }
+}
+
+function confirmUserApiKey() {
+    const key = document.getElementById('user-api-key-input').value.trim();
+    bootstrap.Modal.getInstance(document.getElementById('userApiKeyModal')).hide();
+    if (_userApiKeyCallback) {
+        _userApiKeyCallback(key || null);
+        _userApiKeyCallback = null;
+    }
+}
+
+// Load all data on page load
+loadDbConfig();
+loadProjects();
+loadApiCatalogs();
+loadLocks();
+loadSchedulerStatus();
+loadExecutorSettings();
+loadAiTimeout();
+loadL5Settings();
+loadNotificationEmails();
+loadProdHealthSettings();
+loadGuideUpdateHistory();
+// Auto-refresh disabled: setInterval(loadSchedulerStatus, 10000);
+</script>
+{% endblock %}
