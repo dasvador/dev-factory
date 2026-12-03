@@ -101,6 +101,10 @@ class Ticket(Base):
     # open / checks_failed / merged / closed / conflict / needs_human / no_checks
     pr_state = Column(String(20), nullable=True)
     pr_handled_sha = Column(String(40), nullable=True)   # 수정 티켓을 이미 만든 PR head
+    # 5단계: 머지 커밋과 그 커밋으로 돈 배포 워크플로 결과(ticket_pr_watch.py)
+    merged_sha = Column(String(40), nullable=True)
+    merged_at = Column(DateTime, nullable=True)
+    deploy_state = Column(String(20), nullable=True)   # none / waiting / running / succeeded / failed / not_run
     # 실행 엔진 claude / codex (codex_phase.py). 사람이 [codex]/[claude] 로 지정했을 때만 기록 —
     # 비면 매 실행마다 프로젝트의 codex_routing 규칙으로 고른다. 같은 브랜치 수정 티켓이 물려받는다.
     engine = Column(String(10), nullable=True)

@@ -512,9 +512,15 @@ def test_branch_flow_pr_link_fix_ticket_and_merge_in_the_request_thread(posts):
 
     f.active = {}
     f.done[6] = _t(6, status="completed", work_branch="ticket/5", commit_url=pr)
-    f.done[5]["pr_state"] = "merged"
+    f.done[5]["pr_state"], f.done[5]["deploy_state"] = "merged", "waiting"
     bot.poll_tickets_once(f, post)
     assert "🔀" in out[-1][2] and out[-1][1] == "111.1"
+    n = len(out)
+    bot.poll_tickets_once(f, post)
+    assert len(out) == n and "5" in bot._read_state()["prs"]       # merged once, now the deploy
+    f.done[5]["deploy_state"] = "succeeded"
+    bot.poll_tickets_once(f, post)
+    assert "🚀" in out[-1][2] and out[-1][1] == "111.1"
     n = len(out)
     bot.poll_tickets_once(f, post)
     assert len(out) == n and "5" not in bot._read_state()["prs"]   # once, then untracked

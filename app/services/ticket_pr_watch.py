@@ -157,7 +157,7 @@ async def _gh(args: Sequence[str], timeout: int = 120) -> Tuple[int, str, str]:
     return proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
 
-PR_FIELDS = "number,state,url,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,createdAt"
+PR_FIELDS = "number,state,url,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,createdAt,mergeCommit"
 
 
 async def view_pr(slug: str, branch: str) -> Optional[dict]:
@@ -246,7 +246,10 @@ async def _run_once() -> None:
             logger.info(f"[PRWatch] ticket #{root.id} {branch} ({pr.get('url')}): {action} "
                         f"[checks={checks_state}, fixes={fix_count}]")
 
-            if action in ("merged", "closed", "conflict", "needs_human", "no_checks"):
+            if action == "merged":
+                root.pr_state = "merged"
+                _note_merge(root, project, pr)
+            elif action in ("closed", "conflict", "needs_human", "no_checks"):
                 root.pr_state = action
             elif action == "fix_checks":
                 tail = await failed_log_tail(slug, failed)
@@ -270,7 +273,100 @@ async def _run_once() -> None:
                                           "--delete-branch"], timeout=180)
                 if code == 0:
                     root.pr_state = "merged"
+                    _note_merge(root, project, await view_pr(slug, str(pr["number"])) or {})
                 else:
                     logger.warning(f"[PRWatch] merge #{pr['number']} failed: {err.strip()[:300]}")
             await db.commit()
+        await db.commit()
+        await _track_deploys(db)
+
+
+# ---------------------------------------------------------------------------
+# step 5: after the merge — the repository's own deploy workflows
+# ---------------------------------------------------------------------------
+
+DEPLOY_NOT_RUN_SECONDS = 10 * 60    # no matching run this long after the merge = path filters skipped it
+DEPLOY_FIX_PREFIX = "[Deploy]"
+_RUN_OK = {"success", "skipped", "neutral"}
+
+
+def _note_merge(root, project, pr: dict) -> None:
+    from datetime import datetime as _dt
+    root.merged_sha = ((pr.get("mergeCommit") or {}).get("oid") or root.merged_sha)
+    root.merged_at = root.merged_at or _dt.now()
+    wf = getattr(project, "deploy_workflows", None)
+    root.deploy_state = "waiting" if (wf and root.merged_sha) else "none"
+
+
+def deploy_verdict(runs: Sequence[dict], workflows: Sequence[str], age_seconds: Optional[float]
+                   ) -> Tuple[str, List[dict]]:
+    """`(state, failed runs)` for the merge commit's push-triggered runs. Pure.
+
+    Only the configured deploy workflows count (by file name or run name). None of them ran
+    long after the merge is `not_run` — normal when the change touched no deploy path."""
+    want = set(workflows or [])
+    mine = [r for r in runs or [] if os.path.basename(r.get("path") or "") in want or r.get("name") in want]
+    if not mine:
+        if age_seconds is not None and age_seconds >= DEPLOY_NOT_RUN_SECONDS:
+            return "not_run", []
+        return "waiting", []
+    if any((r.get("status") or "") != "completed" for r in mine):
+        return "running", []
+    failed = [r for r in mine if (r.get("conclusion") or "") not in _RUN_OK]
+    return ("failed", failed) if failed else ("succeeded", [])
+
+
+async def merge_runs(slug: str, sha: str) -> Optional[List[dict]]:
+    code, out, err = await _gh(["api", f"repos/{slug}/actions/runs?head_sha={sha}&event=push",
+                                "--jq", ".workflow_runs"])
+    if code != 0:
+        logger.warning(f"[PRWatch] runs of {slug}@{sha[:8]}: {err.strip()[:200]}")
+        return None
+    try:
+        return json.loads(out or "[]")
+    except ValueError:
+        return None
+
+
+async def _track_deploys(db) -> None:
+    from datetime import datetime as _dt
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from app.models import Ticket, TicketStatus, TicketCategory
+
+    rows = (await db.execute(
+        select(Ticket).options(selectinload(Ticket.project))
+        .where(Ticket.pr_state == "merged").where(Ticket.deploy_state.in_(["waiting", "running"]))
+    )).scalars().all()
+    for root in rows:
+        project = root.project
+        slug = repo_slug(project.repository_url)
+        if not slug or not root.merged_sha:
+            root.deploy_state = "none"
+            continue
+        runs = await merge_runs(slug, root.merged_sha)
+        if runs is None:
+            continue
+        age = (_dt.now() - root.merged_at).total_seconds() if root.merged_at else None
+        state, failed = deploy_verdict(runs, getattr(project, "deploy_workflows", None) or [], age)
+        if state == root.deploy_state or state == "waiting":
+            continue
+        logger.info(f"[PRWatch] ticket #{root.id} deploy of {root.merged_sha[:8]}: {state}")
+        root.deploy_state = state
+        if state == "failed":
+            tail = await failed_log_tail(slug, [(r.get("name"), r.get("html_url")) for r in failed])
+            names = ", ".join(r.get("name") or "?" for r in failed)
+            lines = [f"## 배포 실패 (자동 생성)", "", f"원래 티켓: #{root.id} - {root.title}",
+                     f"머지 커밋: {root.merged_sha}", f"실패한 배포: {names}", ""]
+            lines += [f"- {r.get('name')}: {r.get('html_url')}" for r in failed]
+            lines += ["", "배포가 실패한 원인을 고쳐 주세요. 배포 설정·비밀값 문제라 코드로 고칠 수 없으면 "
+                      "고치지 말고 그 사실과 사람이 할 일을 요약에 적으세요."]
+            if tail.strip():
+                lines += ["", "### 실패한 job 로그 (끝부분)", "```", tail.strip(), "```"]
+            db.add(Ticket(
+                title=f"{DEPLOY_FIX_PREFIX} {names[:120]} 실패: Ticket #{root.id}",
+                description="\n".join(lines), project_id=root.project_id,
+                category=TicketCategory.BUG, status=TicketStatus.REGISTERED,
+                recommended_model=root.recommended_model, engine=root.engine,
+            ))
         await db.commit()

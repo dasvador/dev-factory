@@ -1,5 +1,5 @@
 """Branch flow step 2 — the rules that turn a PR's checks into the next action."""
-from app.services.ticket_pr_watch import decide, repo_slug, summarize_checks, MAX_FIX_TICKETS, NO_CHECKS_GRACE_SECONDS
+from app.services.ticket_pr_watch import deploy_verdict, DEPLOY_NOT_RUN_SECONDS, decide, repo_slug, summarize_checks, MAX_FIX_TICKETS, NO_CHECKS_GRACE_SECONDS
 
 RUN_OK = {"__typename": "CheckRun", "name": "check", "status": "COMPLETED", "conclusion": "SUCCESS"}
 RUN_FAIL = {"__typename": "CheckRun", "name": "check", "status": "COMPLETED", "conclusion": "FAILURE",
@@ -45,3 +45,17 @@ def test_repo_slug():
     assert repo_slug("https://github.com/acme/x.git") == "acme/x"
     assert repo_slug("git@github.com:a/b.git") == "a/b"
     assert repo_slug("/tmp/origin.git") is None
+
+
+def test_deploy_verdict():
+    wf = ["deploy.yml"]
+    run = lambda **kw: {"path": ".github/workflows/deploy.yml", "name": "Deploy", "status": "completed",
+                        "conclusion": "success", **kw}
+    ci = {"path": ".github/workflows/ci.yml", "name": "CI", "status": "completed", "conclusion": "failure"}
+    assert deploy_verdict([run()], wf, 0)[0] == "succeeded"
+    assert deploy_verdict([run(), ci], wf, 0)[0] == "succeeded"           # only deploy workflows count
+    assert deploy_verdict([run(status="in_progress", conclusion=None)], wf, 0)[0] == "running"
+    state, failed = deploy_verdict([run(conclusion="failure")], wf, 0)
+    assert state == "failed" and len(failed) == 1
+    assert deploy_verdict([ci], wf, 0)[0] == "waiting"
+    assert deploy_verdict([ci], wf, DEPLOY_NOT_RUN_SECONDS)[0] == "not_run"  # path filters skipped it

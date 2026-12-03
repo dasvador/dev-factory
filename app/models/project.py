@@ -72,6 +72,8 @@ class Project(Base):
     required_checks = Column(JSON, nullable=True)
     # 3단계(codex_phase.py): off / heavy(기본 — 등록 시 opus 로 분류된 티켓만 Codex) / all
     codex_routing = Column(String(10), nullable=True)
+    # 5단계: 머지 뒤 결과를 지켜볼 배포 워크플로 파일 이름(예: ["deploy.yml"]). 비면 배포 추적 안 함
+    deploy_workflows = Column(JSON, nullable=True)
     created_time = Column(DateTime, default=get_kst_now)
     updated_time = Column(DateTime, default=get_kst_now, onupdate=get_kst_now)
 
