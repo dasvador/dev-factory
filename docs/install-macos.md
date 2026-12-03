@@ -9,10 +9,8 @@
   (다시 켜면 기동 복구가 처리 중 티켓을 대기열로 되돌린다). 작업을 맡기는 동안은 5절의 `caffeinate` 를 쓴다.
 - **회사 자격증명이 같은 디스크에 있다.** 그래서 모델이 실행하는 명령은 반드시 격리해서 돌린다 —
   Claude 티켓은 Docker 컨테이너(네트워크 없음, 작업 클론 하나만 보임), Codex 티켓은 Codex 자체 샌드박스.
-- **아래 코드 변경이 들어가기 전에는 회사 저장소를 등록하지 않는다.** 지금 코드는 티켓을 프로젝트 브랜치(`main`)에
-  바로 push 한다. 브랜치 흐름 1·2단계가 먼저다(설계 문서 「단계」).
-  - 함께 들어갈 것: 대기 주소를 `127.0.0.1` 로 줄 수 있게(지금 `0.0.0.0` 고정), 도구 컨테이너 이미지 Node 22
-    (지금 20 — 회사 저장소는 22.18 이상 필요).
+- 브랜치 흐름(1~6단계)은 `main` 에 들어가 있다. 처음 실제 저장소를 붙일 때는 `merge_policy=external`
+  (사람이 머지)로 둔다. Windows PC 에 설치해야 하면 `docs/install-wsl2.md`.
 
 ## 1. 설치할 것
 
@@ -82,7 +80,7 @@ FACTORY_CI_BACKEND=container
 FACTORY_WORKSPACES_ROOT=$HOME/work/factory-workspaces
 FACTORY_APPLY=off         # 팩토리 자기 수정 적용 끔
 FACTORY_SEMANTIC_SEARCH=off       # 첫 색인에 CPU 몇 시간. 회사 저장소는 팩토리 가이드를 쓰지 않는다
-APP_HOST=127.0.0.1             # 코드 변경 후 동작
+APP_HOST=127.0.0.1
 ```
 
 - 작업 클론은 `~/work/factory-workspaces` 에 생긴다. 저장소 폴더 안이나 다른 저장소 아래에 두지 않는다
@@ -118,7 +116,7 @@ tail -f logs/dev_factory.log
 
 ## 6. 확인 순서
 
-1. `lsof -nP -iTCP:8888 -sTCP:LISTEN` 이 `127.0.0.1:8888` 만 보인다(`*:8888` 이면 대기 주소 변경이 안 들어간 것).
+1. `lsof -nP -iTCP:8888 -sTCP:LISTEN` 이 `127.0.0.1:8888` 만 보인다(`*:8888` 이면 `APP_HOST` 가 안 읽힌 것).
 2. **연습용 저장소로 먼저 돌린다** — 빈 개인 저장소를 등록하고 간단한 티켓 두 개:
    - Claude 티켓: 로그에 컨테이너 백엔드(`docker unusable … HOST` 경고가 없어야 함), 실행 중 `docker ps` 에 도구 컨테이너.
    - `[codex]` 표시 티켓: Codex 로 돌고, 호출 기록에 `provider=codex` 와 토큰 수가 남는다.
