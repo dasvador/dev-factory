@@ -411,7 +411,7 @@ def _mention(ts="111.1", text="<@UBOT> 티켓 버튼 색"):
 
 
 def _command(trigger="tr1", text="티켓 버튼 색"):
-    return {"command": "/factory", "text": text, "user_id": "U1", "channel_id": "C1", "team_id": "T1",
+    return {"command": "/dev", "text": text, "user_id": "U1", "channel_id": "C1", "team_id": "T1",
             "trigger_id": trigger, "api_app_id": "A1", "response_url": "https://hooks.slack.test/x"}
 
 
@@ -486,3 +486,35 @@ def test_dedup_survives_a_restart(said, monkeypatch):
     monkeypatch.setattr(bot, "_state_lock", bot._StateLock())  # 새 프로세스처럼 메모리 상태 없이
     assert bot.claim_event("mention:C1:1.1") is False
     assert bot.claim_event("mention:C1:1.1", ttl=0) is True     # TTL 이 지나면 다시 받는다
+
+
+def test_branch_flow_pr_link_fix_ticket_and_merge_in_the_request_thread(posts):
+    """Branch flow: completion shows the PR, a fix ticket on the branch joins the thread, the
+    merge is announced once and ends the tracking — no deploy tracking for these tickets."""
+    out, post = posts
+    f = WatchFactory()
+    bot.set_channel_project("C1", 206)
+    bot.poll_tickets_once(f, post)
+    bot.remember_request(206, "배너 문구", "C1", "111.1")
+    f.active = {5: _t(5, req="배너 문구")}
+    bot.poll_tickets_once(f, post)
+    pr = "https://github.com/acme/shop/pull/9"
+    f.active = {}
+    f.done = {5: _t(5, status="completed", commit_hash="c0ffee", work_branch="ticket/5",
+                    commit_url=pr, pr_state="open")}
+    bot.poll_tickets_once(f, post)
+    assert pr in out[-1][2] and out[-1][1] == "111.1"
+    assert "5" not in bot._read_state()["deploys"] and "5" in bot._read_state()["prs"]
+
+    f.active = {6: _t(6, title="[PR Check] check 실패: Ticket #5", work_branch="ticket/5")}
+    bot.poll_tickets_once(f, post)
+    assert "🔧" in out[-1][2] and out[-1][1] == "111.1"          # fix ticket in the same thread
+
+    f.active = {}
+    f.done[6] = _t(6, status="completed", work_branch="ticket/5", commit_url=pr)
+    f.done[5]["pr_state"] = "merged"
+    bot.poll_tickets_once(f, post)
+    assert "🔀" in out[-1][2] and out[-1][1] == "111.1"
+    n = len(out)
+    bot.poll_tickets_once(f, post)
+    assert len(out) == n and "5" not in bot._read_state()["prs"]   # once, then untracked

@@ -87,7 +87,7 @@ APP_HOST=127.0.0.1             # 코드 변경 후 동작
 
 - 작업 클론은 `~/work/factory-workspaces` 에 생긴다. 저장소 폴더 안이나 다른 저장소 아래에 두지 않는다
   (상위 폴더의 `CLAUDE.md` 가 매 호출 비용에 붙는다 — `CLAUDE.md` 「Why the workspaces are not in the repo」).
-- 슬랙 봇·텔레그램은 설정하지 않는다. 입구와 보고는 Chums 로 한다(설계 4단계).
+- 텔레그램은 설정하지 않는다. 입구와 보고는 슬랙 봇(`/dev`)이다 — 아래 「슬랙 봇」.
 
 ## 5. 실행
 
@@ -101,6 +101,20 @@ tail -f logs/dev_factory.log
 
 - 멈춤: `./stop.sh`. Docker Desktop 이 먼저 떠 있어야 한다.
 - 팩토리 화면: `http://127.0.0.1:8888`
+
+## 5-1. 슬랙 봇 (요청 입구 + 알림)
+
+1. 회사 슬랙에 앱을 만든다(워크스페이스 관리자 승인이 필요할 수 있다). Socket Mode 켜기, 슬래시 명령 **`/dev`**,
+   이벤트 `app_mention`, 봇 권한 `commands`·`chat:write`·`app_mentions:read`·`files:read`.
+2. `~/.factory/slack.env` (권한 600):
+   ```
+   SLACK_BOT_TOKEN=xoxb-…
+   SLACK_APP_TOKEN=xapp-…
+   SLACK_ALLOWED_USERS=U…,U…     # 비어 있으면 아무 요청도 받지 않는다
+   ```
+3. 실행: `venv/bin/python scripts/slack_bot.py` (팩토리와 따로 띄운다).
+4. 채널에서 `/dev 프로젝트 <id>` 로 프로젝트를 연결하고 `/dev 티켓 <내용>` 으로 요청한다. `[codex]` 를 붙이면 Codex 로 돈다.
+   완료되면 그 스레드에 PR 주소, 검사 실패로 생긴 수정 티켓, 머지·충돌 같은 PR 상태가 올라온다.
 
 ## 6. 확인 순서
 

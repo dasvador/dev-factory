@@ -66,6 +66,9 @@ class TicketResponse(BaseModel):
     api_catalogs: Optional[list] = None  # [{catalog_id, custom_api_key?}, ...]
     blocked_by_ticket_id: Optional[int] = None  # Dependency: waits for this ticket to complete
     required_inputs: Optional[list] = None  # Required credentials before execution
+    work_branch: Optional[str] = None  # branch flow: this ticket's ticket/{id} branch
+    pr_state: Optional[str] = None     # branch flow: open / checks_failed / merged / closed / conflict / needs_human / no_checks
+    engine: Optional[str] = None       # claude / codex when chosen explicitly
     created_time: datetime
     updated_time: datetime
 

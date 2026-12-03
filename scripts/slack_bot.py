@@ -3,10 +3,10 @@
 Socket Mode 라 공개 주소가 필요 없다 — 봇이 슬랙 쪽으로 연결을 열고, 요청은 그 연결로 들어온다.
 봇은 팩토리 프로세스 밖에서 돌고 팩토리 HTTP API 만 부른다(팩토리 재시작과 무관).
 
-    /factory 프로젝트              이 채널에 연결된 프로젝트와 목록
-    /factory 프로젝트 <id>         이 채널을 그 프로젝트에 연결
-    /factory 티켓 <내용>           POST /api/tickets/auto-register
-    /factory 질문 <내용>           POST /api/questions/ask → 답이 나오면 스레드에 올림
+    /dev 프로젝트              이 채널에 연결된 프로젝트와 목록
+    /dev 프로젝트 <id>         이 채널을 그 프로젝트에 연결
+    /dev 티켓 <내용>           POST /api/tickets/auto-register
+    /dev 질문 <내용>           POST /api/questions/ask → 답이 나오면 스레드에 올림
     @factory 티켓|질문 <내용>      위와 같음(멘션한 메시지의 스레드에 답)
                                 멘션 메시지에 붙은 파일은 티켓 첨부·질문 첨부로 함께 보낸다
                                 (앱에 files:read 권한 필요, 슬래시 명령에는 파일이 실리지 않음)
@@ -17,6 +17,9 @@ Socket Mode 라 공개 주소가 필요 없다 — 봇이 슬랙 쪽으로 연�
 completed = 실행·커밋까지다. 그 뒤 같은 자리에 배포 결과를 한 번 더 알린다 — 🚀 완료(주소) /
 ❌ 배포 실패 / ❌ CI(테스트·빌드) 실패 / ⚠️ 60분 안에 결과 없음. 판정은 티켓의 배포 기록
 (GET /api/tickets/{id}/deployment)이고, CI 상태는 배포 기록이 아직 없을 때만 본다.
+브랜치 흐름 프로젝트(docs/architecture/branch-flow.md)의 티켓은 배포 대신 PR 을 따라간다 — 완료 알림에
+PR 주소, 같은 브랜치에 생긴 수정 티켓(🔧)은 요청 스레드에, PR 상태(`pr_state`)가 머지·닫힘·충돌·사람 확인
+필요로 바뀌면 한 번 알리고 추적을 끝낸다(_check_prs).
 로그인 알림: 팩토리 헬스체크가 Claude CLI 로그인 만료를 보면(`auth:` 쿨다운) 연결된 모든 채널에 한 번,
 복구되면 한 번 알린다(check_auth_once).
 
@@ -116,10 +119,10 @@ def chunk_text(text: str, limit: int = SLACK_TEXT_LIMIT) -> list[str]:
 
 HELP_TEXT = (
     "사용법\n"
-    "• `/factory 프로젝트` — 이 채널에 연결된 프로젝트와 목록\n"
-    "• `/factory 프로젝트 <id>` — 이 채널을 그 프로젝트에 연결\n"
-    "• `/factory 티켓 <내용>` — 티켓 등록(AI 가 제목·설명을 만든다)\n"
-    "• `/factory 질문 <내용>` — 질문하기(답이 나오면 스레드에 올림)\n"
+    "• `/dev 프로젝트` — 이 채널에 연결된 프로젝트와 목록\n"
+    "• `/dev 프로젝트 <id>` — 이 채널을 그 프로젝트에 연결\n"
+    "• `/dev 티켓 <내용>` — 티켓 등록(AI 가 제목·설명을 만든다)\n"
+    "• `/dev 질문 <내용>` — 질문하기(답이 나오면 스레드에 올림)\n"
     "• `@factory 질문 <내용>` 처럼 멘션으로도 된다 — 파일을 붙이려면 멘션 메시지에 첨부"
     "(슬래시 명령에는 파일이 실리지 않는다)"
 )
@@ -357,7 +360,7 @@ def handle(factory: Factory, allowed: set[str], *, user: str, channel: str, text
             try:
                 pid = int(arg.lstrip("#"))
             except ValueError:
-                say("프로젝트 id 는 숫자로 주세요. 예: `/factory 프로젝트 206`", thread_ts=thread_ts)
+                say("프로젝트 id 는 숫자로 주세요. 예: `/dev 프로젝트 206`", thread_ts=thread_ts)
                 return
             match = next((p for p in projects if p.get("id") == pid), None)
             if not match:
@@ -375,7 +378,7 @@ def handle(factory: Factory, allowed: set[str], *, user: str, channel: str, text
 
     pid = channel_project(channel)
     if not pid:
-        say("이 채널에 연결된 프로젝트가 없습니다. 먼저 `/factory 프로젝트 <id>` 로 연결하세요.",
+        say("이 채널에 연결된 프로젝트가 없습니다. 먼저 `/dev 프로젝트 <id>` 로 연결하세요.",
             thread_ts=thread_ts)
         return
     if not arg:
@@ -457,6 +460,7 @@ def poll_tickets_once(factory: Factory, post) -> None:
     active_prev = state.get("active", {})
     threads = state.get("threads", {})
     deploys = state.get("deploys", {})
+    prs = state.get("prs", {})          # branch flow: root ticket id → {targets, last, since}
     now = time.time()
     pending = [p for p in state.get("pending", []) if now - p.get("at", 0) < PENDING_TTL_SECONDS]
 
@@ -483,6 +487,15 @@ def poll_tickets_once(factory: Factory, post) -> None:
                 threads[str(tid)] = [match["channel"], match["ts"]]
                 post(match["channel"], f"🎫 티켓 {_ticket_link(factory, t)} 생성: {t.get('title')}",
                      match["ts"])
+                continue
+            # a fix ticket on a tracked PR's branch (branch flow) → the request's thread
+            root = _branch_root(t.get("work_branch"))
+            if root and str(root) in prs and root != tid:
+                targets = prs[str(root)]["targets"]
+                if targets and targets[0][1]:
+                    threads[str(tid)] = targets[0]
+                for ch, ts in targets:
+                    post(ch, f"🔧 수정 티켓 {_ticket_link(factory, t)} 생성: {t.get('title')}", ts)
 
         for tid in sorted(prev - set(current)):
             try:
@@ -491,7 +504,13 @@ def poll_tickets_once(factory: Factory, post) -> None:
                 log.warning("티켓 #%s 조회 실패: %s", tid, e)
                 continue
             status = t.get("status")
-            if status == "completed":
+            branch_flow = bool(t.get("work_branch"))
+            if status == "completed" and branch_flow:
+                pr = t.get("commit_url") or ""
+                text = (f"✅ 티켓 {_ticket_link(factory, t)} 완료: {t.get('title')}\n"
+                        + (f"PR: {pr}\n" if pr.startswith("http") else "")
+                        + "(저장소 검사 결과를 기다립니다)")
+            elif status == "completed":
                 text = (f"✅ 티켓 {_ticket_link(factory, t)} 완료: {t.get('title')}\n"
                         f"(이어서 CI·배포·검수가 진행됩니다)")
             elif status == "failed":
@@ -503,13 +522,19 @@ def poll_tickets_once(factory: Factory, post) -> None:
             targets = [target] if target else [[ch, None] for ch in chs]
             for ch, ts in targets:
                 post(ch, text, ts)
-            if status == "completed":
+            if status == "completed" and branch_flow:
+                threads.pop(str(tid), None)
+                root = _branch_root(t.get("work_branch")) or tid
+                if str(root) not in prs:                    # a fix ticket reuses its root's entry
+                    prs[str(root)] = {"targets": targets, "last": None, "since": now}
+            elif status == "completed":
                 threads.pop(str(tid), None)                 # 실패는 재시도될 수 있어 스레드를 남긴다
                 if t.get("commit_hash"):                    # 커밋이 있어야 CI·배포가 돈다
                     deploys[str(tid)] = {"project_id": pid, "commit": t["commit_hash"],
                                          "title": t.get("title"), "targets": targets, "since": now}
 
     _check_deploys(factory, deploys, post, now)
+    _check_prs(factory, prs, post)
 
     with _state_lock:
         latest = _read_state()                              # 그 사이 바뀐 채널 연결·새 요청은 살린다
@@ -517,9 +542,50 @@ def poll_tickets_once(factory: Factory, post) -> None:
                             if int(k) in {int(p) for p in latest.get("channels", {}).values()}}
         latest["threads"] = threads
         latest["deploys"] = deploys
+        latest["prs"] = prs
         latest["pending"] = [p for p in latest.get("pending", [])
                              if now - p.get("at", 0) < PENDING_TTL_SECONDS]
         _write_state(latest)
+
+
+def _branch_root(branch) -> int | None:
+    """`ticket/123` → 123 (the ticket that owns the branch and its PR)."""
+    m = re.fullmatch(r"ticket/(\d+)", (branch or "").strip())
+    return int(m.group(1)) if m else None
+
+
+# pr_state (app/services/ticket_pr_watch.py) → what the requester is told. `checks_failed` is not
+# here: the fix ticket it creates is announced when it appears. Terminal states end the tracking.
+PR_STATE_TEXT = {
+    "merged": ("🔀", "PR 이 머지됐습니다", True),
+    "closed": ("🚫", "PR 이 머지되지 않고 닫혔습니다", True),
+    "conflict": ("⚠️", "PR 이 기본 브랜치와 충돌합니다 — 사람이 풀어야 합니다", True),
+    "needs_human": ("⚠️", "검사 실패를 자동 수정으로 풀지 못했습니다 — 사람이 확인해야 합니다", True),
+    "no_checks": ("⚠️", "PR 에 검사가 하나도 돌지 않습니다 — 머지 여부를 사람이 정해야 합니다", True),
+}
+
+
+def _check_prs(factory: Factory, prs: dict, post) -> None:
+    """Branch flow: tell the request's thread when its PR changes state; stop at a final state."""
+    for tid, d in list(prs.items()):
+        try:
+            t = factory.ticket(int(tid))
+        except Exception as e:  # noqa: BLE001
+            log.warning("티켓 #%s PR 상태 조회 실패(다음 주기에): %s", tid, e)
+            continue
+        state_now = t.get("pr_state")
+        if state_now == d.get("last"):
+            continue
+        d["last"] = state_now
+        if state_now not in PR_STATE_TEXT:
+            continue
+        icon, msg, final = PR_STATE_TEXT[state_now]
+        pr = t.get("commit_url") or ""
+        text = f"{icon} 티켓 {_ticket_link(factory, t)}: {msg}" + (f"\n{pr}" if pr.startswith("http") else "")
+        for ch, ts in d.get("targets", []):
+            post(ch, text, ts)
+        if final:
+            prs.pop(tid)
 
 
 def _check_deploys(factory: Factory, deploys: dict, post, now: float) -> None:
@@ -645,24 +711,24 @@ def build_app(bot_token: str, factory: Factory, allowed: set[str], **app_kwargs)
 
     app = App(token=bot_token, **app_kwargs)
 
-    @app.command("/factory")
+    @app.command("/dev")
     def on_command(ack, command, client, respond):
         ack()
         channel, user = command["channel_id"], command["user_id"]
         # trigger_id 는 슬래시 명령 1회마다 새로 발급된다 — 같은 값이 다시 오면 재전달이다.
         if not claim_event(f"command:{command.get('trigger_id') or command.get('command_ts', '')}"):
-            log.info("이미 처리한 /factory 재전달 — 무시")
+            log.info("이미 처리한 /dev 재전달 — 무시")
             return
         if user not in allowed:
             # 거절은 본인에게만 보인다(채널에 요청 흔적을 남기지 않음).
-            log.warning("허용 목록에 없는 사용자 %s 의 /factory 를 거절", user)
+            log.warning("허용 목록에 없는 사용자 %s 의 /dev 를 거절", user)
             respond(f"허용되지 않은 사용자입니다(`{user}`). `SLACK_ALLOWED_USERS` 에 추가해야 합니다.")
             return
         # 슬래시 명령 자체는 채널에 남지 않으므로, 요청 내용을 담은 메시지를 먼저 올리고
         # 그 스레드에 답한다(질문 답이 나중에 올라올 자리).
         try:
             head = client.chat_postMessage(channel=channel,
-                                           text=f"<@{user}> `/factory {command.get('text', '')}`")
+                                           text=f"<@{user}> `/dev {command.get('text', '')}`")
         except Exception as e:  # noqa: BLE001 — 봇이 채널에 없으면 not_in_channel
             respond(f"이 채널에 글을 쓸 수 없습니다({e}). 먼저 `/invite @factory` 하세요.")
             return
